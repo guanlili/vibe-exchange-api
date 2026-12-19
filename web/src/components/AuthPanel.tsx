@@ -42,6 +42,7 @@ export function AuthPanel() {
             className="btn alt"
             onClick={() => {
               signOut();
+              void cache.removeQueries({ queryKey: ["tokendance"] });
               void cache.invalidateQueries({ queryKey: ["investorReport"] });
             }}
           >

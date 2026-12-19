@@ -1014,13 +1014,19 @@ class TokendanceStatus(BaseModel):
     key: TokendanceKeyView
     usage: TokendanceUsageView
     claim: TokendanceClaimState
+    # 本期决定明文下发：只有登录用户读自己的 status 时才有值，绑定到 status 而非 KeyView，
+    # 免得 bind/unbind 的响应也带上明文。
+    keyPlain: str = ""
 
 
 class TokendanceAuthOut(BaseModel):
-    authUrl: str
+    authUrl: str = ""
     # 无状态 state（含加密后的 code_verifier），回调/粘码时原样带回
-    state: str
-    mode: Literal["callback", "headless"]
+    state: str = ""
+    mode: Literal["callback", "headless"] = "headless"
+    # 已绑定 active Key 时直接返回当前视图，不再生成授权链接
+    alreadyBound: bool = False
+    key: TokendanceKeyView | None = None
 
 
 class TokendanceBindIn(BaseModel):
@@ -1116,6 +1122,8 @@ class TokendanceUserRow(BaseModel):
     balance: float | None = None
     calls7d: int = 0
     cost7d: float = 0.0
+    # [{appUrl, calls, tokens}]，按 App URL 归集的近 7 天 token 汇总
+    appUrls: list[dict[str, object]] = []
     lastCallAt: str | None = None
     checkedAt: str | None = None
     hasTrackWork: bool = False

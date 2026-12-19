@@ -18284,11 +18284,13 @@
         "properties": {
           "authUrl": {
             "type": "string",
-            "title": "Authurl"
+            "title": "Authurl",
+            "default": ""
           },
           "state": {
             "type": "string",
-            "title": "State"
+            "title": "State",
+            "default": ""
           },
           "mode": {
             "type": "string",
@@ -18296,15 +18298,26 @@
               "callback",
               "headless"
             ],
-            "title": "Mode"
+            "title": "Mode",
+            "default": "headless"
+          },
+          "alreadyBound": {
+            "type": "boolean",
+            "title": "Alreadybound",
+            "default": false
+          },
+          "key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokendanceKeyView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
-        "required": [
-          "authUrl",
-          "state",
-          "mode"
-        ],
         "title": "TokendanceAuthOut"
       },
       "TokendanceBatchPage": {
@@ -19171,6 +19184,11 @@
           },
           "claim": {
             "$ref": "#/components/schemas/TokendanceClaimState"
+          },
+          "keyPlain": {
+            "type": "string",
+            "title": "Keyplain",
+            "default": ""
           }
         },
         "type": "object",
@@ -19348,6 +19366,15 @@
             "type": "number",
             "title": "Cost7D",
             "default": 0.0
+          },
+          "appUrls": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Appurls",
+            "default": []
           },
           "lastCallAt": {
             "anyOf": [

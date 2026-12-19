@@ -2225,6 +2225,7 @@ type TdUserRow = {
   balance?: number | null;
   calls7d: number;
   cost7d: number;
+  appUrls?: { appUrl?: string; calls?: number; tokens?: number }[];
   lastCallAt?: string | null;
   checkedAt?: string | null;
   hasTrackWork: boolean;
@@ -2324,6 +2325,7 @@ function TokendanceUsers() {
               <th>余额</th>
               <th>近 7 天调用</th>
               <th>近 7 天消耗</th>
+              <th>按 App URL 的 tokens</th>
               <th>最后调用</th>
               <th>赛道</th>
               <th />
@@ -2345,6 +2347,15 @@ function TokendanceUsers() {
                 <td>{row.balance == null ? "—" : `¥${row.balance.toFixed(2)}`}</td>
                 <td>{row.bound ? row.calls7d : "—"}</td>
                 <td>{row.bound ? `¥${row.cost7d.toFixed(2)}` : "—"}</td>
+                <td>
+                  {row.bound && row.appUrls?.length
+                    ? row.appUrls.map((a, idx) => (
+                        <div key={`${a.appUrl ?? "unknown"}-${idx}`}>
+                          <code>{a.appUrl}</code> · {(a.tokens ?? 0).toLocaleString()} tokens
+                        </div>
+                      ))
+                    : "—"}
+                </td>
                 <td>{row.lastCallAt ?? "—"}</td>
                 <td>
                   {row.hasTrackWork ? (

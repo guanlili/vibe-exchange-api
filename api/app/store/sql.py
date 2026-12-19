@@ -142,6 +142,10 @@ class SqlStore:
             # 发码时按 (状态, 入库顺序) 取最老的一枚，走索引
             "CREATE INDEX IF NOT EXISTS ix_redemption_codes_status"
             " ON event_redemption_codes (status, created_at)",
+            # 同一账号在领取/兑换中只能有一枚活跃码，数据库层兜住并发重复领取
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_redemption_codes_active_account"
+            " ON event_redemption_codes (account_id)"
+            " WHERE account_id IS NOT NULL AND status IN ('claimed','redeemed','pending')",
         ]
         wanted: dict[str, dict[str, str]] = {
             "event_users": {
@@ -173,6 +177,37 @@ class SqlStore:
                     for column, ddl in columns.items():
                         if column not in existing:
                             conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+            # 旧版本可能给同账号留下多枚活跃码；建唯一索引前先把重复的标记为 invalid，
+            # 保留最新一枚，避免迁移直接失败。
+            conn.execute(
+                text(
+                    """
+                    UPDATE event_redemption_codes
+                    SET status = 'invalid', note = 'dedup-before-unique-index'
+                    WHERE account_id IS NOT NULL
+                      AND status IN ('claimed', 'redeemed', 'pending')
+                      AND code NOT IN (
+                        SELECT code FROM (
+                          SELECT code,
+                                 ROW_NUMBER() OVER (
+                                   PARTITION BY account_id
+                                   ORDER BY
+                                   CASE status
+                                     WHEN 'redeemed' THEN 0
+                                     WHEN 'pending' THEN 1
+                                     WHEN 'claimed' THEN 2
+                                     ELSE 3
+                                   END,
+                                   created_at DESC, code DESC
+                                 ) AS rn
+                          FROM event_redemption_codes
+                          WHERE account_id IS NOT NULL
+                            AND status IN ('claimed', 'redeemed', 'pending')
+                        ) WHERE rn = 1
+                      )
+                    """
+                )
+            )
             for sql in indexes:
                 conn.execute(text(sql))
 
@@ -2150,6 +2185,8 @@ class SqlStore:
         `exclude_batches` 是运营停发的批次，候选里直接排除——停发只拦「还没领走」的码。
         """
         stamp = _now()
+        if self.code_of_account(account_id) is not None:
+            return None
         for _ in range(4):
             with db_session() as s:
                 query = select(RedemptionCodeRow.code).where(
@@ -2164,14 +2201,19 @@ class SqlStore:
                 code = s.scalars(query.order_by(RedemptionCodeRow.created_at).limit(1)).first()
                 if not code:
                     return None
-                result = s.execute(
-                    update(RedemptionCodeRow)
-                    .where(
-                        RedemptionCodeRow.code == code,
-                        RedemptionCodeRow.status == "unused",
+                try:
+                    result = s.execute(
+                        update(RedemptionCodeRow)
+                        .where(
+                            RedemptionCodeRow.code == code,
+                            RedemptionCodeRow.status == "unused",
+                        )
+                        .values(status="claimed", account_id=account_id, claimed_at=stamp)
                     )
-                    .values(status="claimed", account_id=account_id, claimed_at=stamp)
-                )
+                    s.flush()
+                except IntegrityError:
+                    s.rollback()
+                    return None
                 if result.rowcount == 1:
                     row = s.get(RedemptionCodeRow, code)
                     return None if row is None else self._code(row)

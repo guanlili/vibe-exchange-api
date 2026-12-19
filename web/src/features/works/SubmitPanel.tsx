@@ -457,7 +457,7 @@ export function SubmitPanel() {
               <details>
                 <summary>接入 TokenPay 要做什么（含可复制提示词）</summary>
                 <ol>
-                  <li>作品里走 PKCE 授权拿用户 Key（Dance 授权页 → 换 Key），Key 只放服务端，不进前端变量、URL、localStorage 或日志。</li>
+                  <li>玩家从活动站「我的」页复制自己的明文观猹 Key，填到作品里；作品直连观猹网关，不做代理、不做自建授权。</li>
                   <li>每次调模型都带上 <code>X-App-URL</code>，值就是上面填的这个地址，一个字都不要改。</li>
                   <li>地址登记后不能改：观猹按完整地址归集调用，改地址历史数据不会迁移过来。</li>
                 </ol>
@@ -465,7 +465,7 @@ export function SubmitPanel() {
                   type="button"
                   onClick={() =>
                     void navigator.clipboard?.writeText(
-                      `请给这个作品接入 TokenPay（观猹）：用 PKCE 授权（https://tokendance.space/auth?callback_url=<我方回调>&code_challenge=<S256>&code_challenge_method=S256&app_url=${appUrl || "<作品地址>"}），拿到 code 后到 POST https://tokendance.space/portal/api/v1/auth/keys 用 code + code_verifier 换 Key；Key 只存服务端环境变量，绝不写进前端、URL、localStorage 或日志。调用走 https://tokendance.space/gateway/v1（OpenAI 兼容），每次请求带 Authorization: Bearer <key> 和 X-App-URL: ${appUrl || "<作品地址>"}。作品地址已登记，不要改动。`,
+                      `请给这个作品接入 TokenPay（观猹）：玩家先在活动站「我的」页绑定并复制自己的明文 Key，填到作品里（作品不做代理、不做自建授权）。作品直接 POST https://tokendance.space/gateway/v1/chat/completions（OpenAI 兼容），每次请求带 Authorization: Bearer <玩家Key> 和 X-App-URL: ${appUrl || "<作品地址>"}，用量按完整 App URL 归集到本作品。Key 不写日志、不进 URL、不上传第三方；模型固定，玩家可切换模型不要提供。作品地址已登记，不要改动。`,
                     )
                   }
                 >

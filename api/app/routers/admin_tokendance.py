@@ -147,6 +147,22 @@ def users(
                 ),
                 calls7d=0 if usage is None else usage.calls,
                 cost7d=0.0 if usage is None else round(usage.cost / td.MICRO_PER_YUAN, 2),
+                appUrls=(
+                    []
+                    if usage is None
+                    else [
+                        {
+                            "appUrl": url,
+                            "calls": data.get("calls", 0),
+                            "tokens": data.get("tokens", 0),
+                        }
+                        for url, data in sorted(
+                            usage.appUrls.items(),
+                            key=lambda kv: kv[1].get("tokens", 0),
+                            reverse=True,
+                        )
+                    ]
+                ),
                 lastCallAt=None if usage is None else usage.lastCallAt,
                 checkedAt=None if record is None else record.checkedAt,
                 hasTrackWork=has_track,

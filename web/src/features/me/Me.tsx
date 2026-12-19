@@ -24,7 +24,7 @@ const QUOTA_PERIOD: Record<string, string> = { month: "月", day: "日", week: "
 
 /** 我的：票、投出去的钱、分享领票、邀请码。活动里用户真正会回来刷的就是这一页。 */
 export function MePage() {
-  const { signedIn, nickname } = useAuth();
+  const { signedIn, nickname, userId } = useAuth();
   const cache = useQueryClient();
   const { open } = useNavigation();
   const [entering, setEntering] = useState(false);
@@ -73,9 +73,9 @@ export function MePage() {
 
   // 观猹（TokenDance）账户：绑自己的 Key，看自己的 token，领 ¥58
   const tdStatus = useQuery({
-    queryKey: ["tokendance"],
+    queryKey: ["tokendance", userId],
     queryFn: api.tokendanceStatus,
-    enabled: signedIn,
+    enabled: signedIn && !!userId,
     retry: false,
   });
   const [tdCode, setTdCode] = useState("");
@@ -87,6 +87,11 @@ export function MePage() {
   const authorize = useMutation({
     mutationFn: () => api.tokendanceAuthorize("auto"),
     onSuccess: (data) => {
+      if (data.alreadyBound) {
+        setTdNote("已经绑定过观猹 Key，本期不换 Key，直接刷新当前状态。");
+        void cache.invalidateQueries({ queryKey: ["tokendance"] });
+        return;
+      }
       setTdState(data.state);
       try {
         sessionStorage.setItem(TD_STATE_KEY, data.state);
@@ -110,7 +115,8 @@ export function MePage() {
     setTdNote("授权页已经打开过。把你从观猹拿到的那把 Key（sk-…）整段粘贴到下面，点绑定即可。");
   }, []);
   const bind = useMutation({
-    mutationFn: () => api.tokendanceBind({ code: tdCode.trim(), state: tdState || undefined }),
+    mutationFn: (body?: { code: string; state?: string }) =>
+      api.tokendanceBind(body ?? { code: tdCode.trim(), state: tdState || undefined }),
     onSuccess: () => {
       setTdCode("");
       setTdState("");
@@ -119,7 +125,7 @@ export function MePage() {
       } catch {
         // 忽略：清不掉也只是多留一个已作废的 state
       }
-      setTdNote("绑定成功。这把 Key 只存在服务器加密库里，页面以后只显示后四位。");
+      setTdNote("绑定成功，¥58 会在后台自动领取；这把 Key 只属于你，复制后填到外站作品里。");
       void cache.invalidateQueries({ queryKey: ["tokendance"] });
     },
     onError: (e: Error) => setTdNote(e.message),
@@ -258,11 +264,27 @@ export function MePage() {
 
   async function copy(text: string, tag: string) {
     try {
+      if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
       await navigator.clipboard.writeText(text);
-      setCopied(tag);
+      setCopied(tag === "tdkey" ? "已复制" : "已复制");
       setTimeout(() => setCopied(""), 2000);
     } catch {
-      setCopied("复制失败，请手动选中");
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      setCopied(ok ? "已复制" : "复制失败，请手动选中");
+      setTimeout(() => setCopied(""), 2000);
     }
   }
 
@@ -398,7 +420,7 @@ export function MePage() {
                 <p className={styles.hint}>
                   观猹没有统一登录，所以这里是「授权一把 Key」：去观猹授权一次，
                   我们拿到一把只属于你的 Key，之后就能查到你自己的余额与消耗，也能把奖品（¥58）兑进你账户。
-                  我们只保存这把 Key 的加密副本，页面永远只显示后四位。
+                  绑定成功后会自动领 ¥58；Key 会明文展示在这一页，方便你复制到外站作品里直连观猹网关。
                 </p>
                 <div className={styles.actions}>
                   <button
@@ -408,6 +430,17 @@ export function MePage() {
                   >
                     {authorize.isPending ? "生成授权链接…" : "去观猹授权"}
                   </button>
+                  {(import.meta.env.VITE_BROWSER_DEMO === "true" ||
+                    import.meta.env.VITE_BROWSER_DEMO === "1") && (
+                    <button
+                      className="btn alt"
+                      type="button"
+                      disabled={bind.isPending}
+                      onClick={() => bind.mutate({ code: "mock-td-key-demo" })}
+                    >
+                      {bind.isPending ? "模拟绑定中…" : "本地演示：一键模拟绑定"}
+                    </button>
+                  )}
                 </div>
                 <form
                   onSubmit={(e) => {
@@ -434,9 +467,19 @@ export function MePage() {
               <>
                 <div className={styles.stats}>
                 <div>
-                  <label>Key</label>
-                  <b>{tdStatus.data.key.keyMasked}</b>
-                  {tdStatus.data.key.keyName && <small>（{tdStatus.data.key.keyName}）</small>}
+                  <label>Key（明文，仅你可见）</label>
+                  <p className={styles.link}>
+                    <code>{tdStatus.data.keyPlain || tdStatus.data.key.keyMasked}</code>
+                    {tdStatus.data.keyPlain && (
+                      <button onClick={() => void copy(tdStatus.data!.keyPlain, "tdkey")}>
+                        {copied || "复制 Key"}
+                      </button>
+                    )}
+                  </p>
+                  <small className={styles.hint}>
+                    把这把 Key 填到外站作品里，由作品直连观猹网关并带 X-App-URL。
+                    {tdStatus.data.key.keyName && `（${tdStatus.data.key.keyName}）`}
+                  </small>
                 </div>
                 <div>
                   <label>余额</label>
@@ -461,13 +504,17 @@ export function MePage() {
                   </p>
                 )}
                 {tdStatus.data.usage.appUrls.length > 0 && (
-                  <p className={styles.hint}>
-                    调用来源：
-                    {tdStatus.data.usage.appUrls
-                      .slice(0, 3)
-                      .map((a) => `${String(a.appUrl)}×${String(a.calls)}`)
-                      .join("　")}
-                  </p>
+                  <div>
+                    <small className={styles.hint}>按 App URL 的 token 消耗（近 7 天）：</small>
+                    <ul className={styles.hint}>
+                      {tdStatus.data.usage.appUrls.map((a) => (
+                        <li key={String(a.appUrl)}>
+                          <code>{String(a.appUrl)}</code> · {String(a.calls)} 次 ·{" "}
+                          {Number(a.tokens ?? 0).toLocaleString()} tokens
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
                 {tdStatus.data.usage.lastCallAt && (
                   <p className={styles.hint}>最后调用：{tdStatus.data.usage.lastCallAt}</p>

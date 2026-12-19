@@ -15,6 +15,8 @@ import type {
 
 const userId = "browser-demo-investor";
 const nickname = "演示投资人";
+let mockTdKey = "";
+let mockTdClaimed = false;
 const categories = [
   "AI 工具",
   "AI 游戏",
@@ -181,25 +183,87 @@ export const browserDemo = {
       ],
     };
   },
-  // 纯浏览器演示里没有观猹账号，返回"未绑定"的形状即可，别让卡片白屏
+  // 本地验收模式：纯浏览器内模拟观猹绑定/领取/用量，不需要真实 Key。
   tokendanceStatus() {
+    const bound = Boolean(mockTdKey);
+    const stamp = new Date().toISOString();
     return {
-      enabled: false,
-      key: { bound: false },
-      usage: { window: "7d", calls: 0, cost: 0, models: [], appUrls: [] },
-      claim: { eligible: false, reason: "why_not" },
+      enabled: true,
+      key: {
+        bound,
+        userId: bound ? "mock-td-user-001" : null,
+        keyName: bound ? "本地演示 Key" : null,
+        keyMasked: bound ? `${mockTdKey.slice(0, 8)}…${mockTdKey.slice(-4)}` : null,
+        status: bound ? "active" : "invalid",
+        balance: bound ? 56.5 : 0,
+        credits: mockTdClaimed ? 58 : 0,
+        creditsUsed: bound ? 1.5 : 0,
+      },
+      keyPlain: bound ? mockTdKey : "",
+      usage: {
+        window: "7d",
+        calls: bound ? 12 : 0,
+        cost: bound ? 1.5 : 0,
+        models: bound
+          ? [{ model: "mock-model", calls: 12, cost: 1.5, tokens: 125000 }]
+          : [],
+        appUrls: bound
+          ? [
+              {
+                appUrl: "https://demo.example.com/vibe/work/1",
+                calls: 8,
+                cost: 1,
+                tokens: 83000,
+              },
+              {
+                appUrl: "https://demo.example.com/vibe/work/2",
+                calls: 4,
+                cost: 0.5,
+                tokens: 42000,
+              },
+            ]
+          : [],
+        lastCallAt: bound ? stamp : null,
+        refreshedAt: bound ? stamp : null,
+      },
+      claim: {
+        eligible: bound && !mockTdClaimed,
+        reason: bound ? (mockTdClaimed ? "already_claimed" : null) : "not_bound",
+        credits: mockTdClaimed ? 58 : 0,
+        claimedAt: mockTdClaimed ? stamp : null,
+        redeemedAt: mockTdClaimed ? stamp : null,
+      },
     };
   },
   tokendanceAuthorize() {
-    throw new Error("演示模式不支持观猹授权，请用真实环境");
+    return {
+      authUrl: "https://tokendance.space/docs/api-key-oauth",
+      state: "mock-state",
+      mode: "headless" as const,
+      alreadyBound: false,
+    };
   },
-  tokendanceBind(_body?: unknown) {
-    throw new Error("演示模式不支持绑定观猹 Key");
+  tokendanceBind(body?: { code?: string }) {
+    mockTdKey = String(body?.code || "mock-td-key-demo").trim() || "mock-td-key-demo";
+    mockTdClaimed = true;
+    return {
+      bound: true,
+      userId: "mock-td-user-001",
+      keyName: "本地演示 Key",
+      keyMasked: `${mockTdKey.slice(0, 8)}…${mockTdKey.slice(-4)}`,
+      status: "active",
+      balance: 56.5,
+      credits: 58,
+      creditsUsed: 1.5,
+    };
   },
   tokendanceClaim() {
-    throw new Error("演示模式不支持领取，请用真实环境");
+    mockTdClaimed = true;
+    return { message: "本地演示：已自动领取 ¥58", balance: 56.5, credits: 58 };
   },
   tokendanceUnbind() {
+    mockTdKey = "";
+    mockTdClaimed = false;
     return { bound: false };
   },
   tokendancePay(amount: number) {

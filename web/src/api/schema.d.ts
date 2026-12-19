@@ -3651,15 +3651,28 @@ export interface components {
         };
         /** TokendanceAuthOut */
         TokendanceAuthOut: {
-            /** Authurl */
+            /**
+             * Authurl
+             * @default
+             */
             authUrl: string;
-            /** State */
+            /**
+             * State
+             * @default
+             */
             state: string;
             /**
              * Mode
+             * @default headless
              * @enum {string}
              */
             mode: "callback" | "headless";
+            /**
+             * Alreadybound
+             * @default false
+             */
+            alreadyBound: boolean;
+            key?: components["schemas"]["TokendanceKeyView"] | null;
         };
         /** TokendanceBatchPage */
         TokendanceBatchPage: {
@@ -3973,6 +3986,11 @@ export interface components {
             key: components["schemas"]["TokendanceKeyView"];
             usage: components["schemas"]["TokendanceUsageView"];
             claim: components["schemas"]["TokendanceClaimState"];
+            /**
+             * Keyplain
+             * @default
+             */
+            keyPlain: string;
         };
         /** TokendanceUsageView */
         TokendanceUsageView: {
@@ -4050,6 +4068,13 @@ export interface components {
              * @default 0
              */
             cost7d: number;
+            /**
+             * Appurls
+             * @default []
+             */
+            appUrls: {
+                [key: string]: unknown;
+            }[];
             /** Lastcallat */
             lastCallAt?: string | null;
             /** Checkedat */

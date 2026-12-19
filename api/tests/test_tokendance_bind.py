@@ -129,10 +129,12 @@ def test_claim_needs_key_not_track_work(client, patched) -> None:
     assert denied.json()["error"]["message"].count("绑定")
     assert store.redemption_stats()["unused"] == 1
 
+    # 绑定即自动领取（2026-12-20 的设计）：绑完钱就到账，再点手动领取要明确拒绝
     _bind(client, "u-a")
+    assert store.redemption_stats()["redeemed"] == 1
     allowed = client.post(f"{API}/tokendance/claim", headers=auth("u-a"))
-    assert allowed.status_code == 200, allowed.text
-    assert allowed.json()["data"]["credits"] == 58
+    assert allowed.status_code == 409, allowed.text
+    assert allowed.json()["error"]["code"] == "TOKENDANCE_ALREADY_CLAIMED"
 
 
 def test_claim_no_code_left(client, patched) -> None:

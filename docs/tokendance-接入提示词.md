@@ -3,6 +3,7 @@
 > 适用：参加「2026 Vibe 年度小赏 · 观猹专项奖」的作品。
 > 用法：报名时填好 **App URL** 与 **模型名**，把下面整段提示词连同这两个值粘给你写代码的 AI。
 > 前提：**先报名、后接入**。App URL 登记后不能改，观猹按完整地址统计调用，换地址历史数据不会迁移。
+> Key 来自活动站「我的」页（玩家自己的明文 Key），作品直连观猹网关；**本作品不做代理、不做自建授权**。
 
 ---
 
@@ -15,70 +16,57 @@
 
 必须满足以下约束，任何一条做不到请先告诉我要改哪里，不要自行放宽。
 
-1) 授权拿 Key（PKCE，不要让用户手动粘贴 Key）
-   - 生成 code_verifier（43–128 位随机串）和 S256 的 code_challenge。
-   - 跳转授权页：
-     https://tokendance.space/auth
-       ?callback_url=<我方 HTTPS 回调地址>
-       &code_challenge=<S256 challenge>
-       &code_challenge_method=S256
-       &key_name=<作品名，便于用户在观猹识别>
-       &limit=<建议单人额度>
-       &expiration=<建议有效期>
-       &app_url=<我的作品 App URL>
-   - callback_url 不能带 # 片段，线上必须 HTTPS。
-   - 用户授权后回调里带 code；立刻（10 分钟内、且只能用一次）在服务端换 Key：
-     POST https://tokendance.space/portal/api/v1/auth/keys
-     body: {"code": "<code>", "code_verifier": "<verifier>", "code_challenge_method": "S256"}
-     返回 {"key": "..."}
-   - 如果我的作品站只能跑 HTTP：改用「无回调」模式（授权页不带 callback_url），让用户复制授权码粘到作品里，服务端再用同样的接口换 Key。
+1) 拿玩家 Key（不做代理、不做自建授权）
+   - 玩家先在活动站「我的」页绑定自己的观猹 Key，页面会把明文 Key 展示给本人并允许复制。
+   - 作品里让玩家把「玩家 Key」填进来（或粘贴一次存本地），这是玩家自己的 Key，由作品直接拿去调观猹网关。
+   - 我们不在作品里做 PKCE 授权、不换 Key、不代理转发；作品只消费玩家填进来的 Key。
 
 2) Key 的存放（硬性安全要求）
-   - Key 只能存在服务端（加密存储或环境变量），永不写进前端 bundle、URL 参数、localStorage/sessionStorage、日志、埋点。
-   - 每次调用模型时由服务端注入 Authorization，前端拿不到 Key。
+   - 这把 Key 是玩家自己的，由玩家自己决定是否/在哪里粘贴；作品不要把它写进 URL 参数、日志、埋点或第三方分析。
+   - 不要把它下发到任何公共页面，也不要硬编码进代码仓库；只按玩家输入在内存/本地使用。
 
-3) 调模型（OpenAI 兼容）
-   - Base URL: https://tokendance.space/gateway/v1
+3) 调模型（OpenAI 兼容，作品直连观猹网关）
+   - 每次请求直接打到：
+       POST https://tokendance.space/gateway/v1/chat/completions
    - 每次请求都要带：
-       Authorization: Bearer <用户 Key>
+       Authorization: Bearer <玩家Key>
        X-App-URL: <我的作品 App URL，逐字一致，不要自动补斜杠或改大小写>
+   - 用量会按请求头里的 X-App-URL 归集到这个作品（App URL 按完整地址匹配）。
    - 模型写死为上面那个模型，界面上不提供模型切换入口；玩家问起就回答「本作品固定使用 XX 模型，保证所有人条件一致」。
    - 模型目录可用 GET https://tokendance.space/gateway/v1/models 核对名称。
 
 4) 余额与报错的用户提示
-   - 读取余额：GET https://tokendance.space/portal/api/v1/user/balance（单位微元，1 元 = 1,000,000）。
    - 调用失败时先看响应头 TokenDance-Recovery-Action，按值给不同提示：
        top_up_balance      → 余额不足：引导用户去观猹充值，新用户可领 ¥58 体验金
-       reauthorize_api_key → 授权失效：引导用户重新授权（重走第 1 步）
-       api_key_quota       → Key 额度用尽：提示额度上限，引导调整或换 Key
-   - 不要把原始报错、Key、请求头整段显示给用户；只显示人话提示，详细日志写服务端但必须脱敏。
+       reauthorize_api_key → 授权失效：引导用户回活动站「我的」页检查绑定 Key
+       api_key_quota       → Key 额度用尽：提示额度上限，引导去观猹控制台调整
+   - 不要把原始报错、Key、请求头整段显示给用户；只显示人话提示。
 
 5) 界面要求
-   - 首屏说明「AI 能力由 TokenDance 提供 · 模型 XX · 不可更换」，并给出「连接 Token 钱包」入口。
-   - 未连接钱包时也能看到作品介绍，连接后才能调用 AI。
-   - 不展示、不打印、不下发用户 Key。
+   - 首屏说明「AI 能力由 TokenDance 提供 · 模型 XX · 不可更换」，并给出「填入我的观猹 Key」入口。
+   - 未填 Key 时也能看到作品介绍，填了之后才能调用 AI。
+   - 不打印、不上传玩家 Key；只在当前请求里用它直连观猹网关。
 
 6) 自测
-   - 用一个小额度跑一次完整链路：授权 → 换 Key → 调一次模型 → 查余额和用量（GET https://tokendance.space/portal/api/v1/usage）→ 确认 X-App-URL 与报名地址一致。
-   - 把「用量记录里能看到这次调用」作为接入成功的判定标准，而不是只看接口返回 200。
+   - 用活动站「我的」页复制自己的明文 Key，填进作品，调一次 chat/completions → 在活动站「我的」页确认这台作品的 App URL 下 token 数增加。
+   - 把「用量里能看到这次调用、且 X-App-URL 与报名地址一致」作为接入成功的判定标准，而不是只看接口返回 200。
 ```
 
 ## 二、人话版检查清单（接入完自己过一遍）
 
 - [ ] 报名时填的 App URL 与代码里 `X-App-URL` **完全一致**（含路径、末尾斜杠、大小写）
-- [ ] 授权走 PKCE，用户不需要手动找 Key
-- [ ] Key 只在服务端，浏览器 F12 里搜不到
+- [ ] 玩家从活动站「我的」页复制自己的明文 Key 填进作品，作品直连观猹网关（不做代理）
+- [ ] Key 不写日志、不进 URL、不上传第三方；只在请求里用
 - [ ] 模型写死，玩家不能切
 - [ ] 余额不足 / 授权失效 / 额度用尽 三种错误各有对应提示
-- [ ] 观猹后台能按我的 App URL 看到调用记录
+- [ ] 活动站「我的」页能按我的 App URL 看到 token 消耗
 
 ## 三、常见坑
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | 观猹后台看不到我的调用 | `X-App-URL` 与报名地址不完全一致 | 逐字对齐；地址已登记不能改，改代码去对齐地址 |
-| 换 Key 报错 | 授权码超过 10 分钟或已用过 | 重新走一次授权 |
-| 回调页 404 | `callback_url` 带了 `#`，或用了 HTTP | 用干净的 HTTPS 地址；HTTP 站改用无回调 + 粘贴授权码 |
+| 调模型报 401/授权失效 | 玩家填的 Key 不对，或在观猹控制台被删了 | 引导回活动站「我的」页检查 Key（本期不换 Key） |
 | 用户说「没有余额」 | 钱包未充值 | 引导去观猹领 ¥58 体验金或充值 |
 | 换地址后成绩清零 | 归因按完整地址，历史不迁移 | 报名前就把地址定死 |
 

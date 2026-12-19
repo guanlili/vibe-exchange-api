@@ -467,6 +467,21 @@ class RedemptionCodeRow(Base):
     batch: Mapped[str] = mapped_column(String(64), default="default", index=True)
     status: Mapped[str] = mapped_column(String(16), default="unused", index=True)
     account_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    # 同一账号在 claimed/redeemed/pending 期间只能有一枚码，挡住并发重复领取；
+    # migrate 里另有同名 CREATE UNIQUE INDEX IF NOT EXISTS，重复执行安全。
+    __table_args__ = (
+        Index(
+            "ux_redemption_codes_active_account",
+            "account_id",
+            unique=True,
+            postgresql_where=text(
+                "account_id IS NOT NULL AND status IN ('claimed','redeemed','pending')"
+            ),
+            sqlite_where=text(
+                "account_id IS NOT NULL AND status IN ('claimed','redeemed','pending')"
+            ),
+        ),
+    )
     # 实际到账，单位微元；兑成功才写
     credits: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
