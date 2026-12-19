@@ -213,6 +213,10 @@ export const api = {
         params: { path: { ...path, sessionId } },
       }),
     ),
+  tokendancePayments: (): Promise<components["schemas"]["TokendancePaymentPage"]> =>
+    browserDemo
+      ? Promise.resolve({ items: [], total: 0, statusCounts: {} })
+      : unwrap(client.GET(`${base}/tokendance/payments`, { params: { path } })),
   tokendanceCheck: (workId: string): Promise<components["schemas"]["TokendanceCheckOut"]> => {
     if (browserDemo) throw new Error("演示模式不支持投稿自检");
     return unwrap(

@@ -20,6 +20,14 @@ const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(
   typeof navigator === "undefined" ? "" : navigator.userAgent,
 );
 
+const PAY_STATUS: Record<string, string> = {
+  pending: "待支付",
+  paid: "已到账",
+  failed: "失败",
+  closed: "已关闭",
+  refunded: "已退款",
+};
+
 const QUOTA_PERIOD: Record<string, string> = { month: "月", day: "日", week: "周" };
 
 /** 我的：票、投出去的钱、分享领票、邀请码。活动里用户真正会回来刷的就是这一页。 */
@@ -75,6 +83,13 @@ export function MePage() {
   const tdStatus = useQuery({
     queryKey: ["tokendance", userId],
     queryFn: api.tokendanceStatus,
+    enabled: signedIn && !!userId,
+    retry: false,
+  });
+  // 充值留痕：钱付给观猹，但「我发起过一笔、付没付成」必须我自己能查回来
+  const payLog = useQuery({
+    queryKey: ["tokendance", "payments", userId],
+    queryFn: () => api.tokendancePayments(),
     enabled: signedIn && !!userId,
     retry: false,
   });
@@ -601,6 +616,33 @@ export function MePage() {
                     </p>
                   )}
                   {payNote && <p className={styles.hint}>{payNote}</p>}
+                  {!!payLog.data?.items.length && (
+                    <div className={styles.payLog}>
+                      <h4>我的充值记录</h4>
+                      <ul>
+                        {payLog.data.items.slice(0, 5).map((row) => (
+                          <li key={row.sessionId}>
+                            <span>
+                              {new Date(row.createdAt).toLocaleString("zh-CN", {
+                                hour12: false,
+                                month: "2-digit",
+                                day: "2-digit",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                            <span>¥{row.amount}</span>
+                            <em data-status={row.status}>
+                              {PAY_STATUS[row.status] ?? row.status}
+                            </em>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className={styles.hint}>
+                        钱是你直接付给观猹的，这里只是我们这边的发起记录；显示「已到账」才算真的付进去了。
+                      </p>
+                    </div>
+                  )}
                 </div>
               </>
             )}

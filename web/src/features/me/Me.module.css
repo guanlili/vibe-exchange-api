@@ -318,3 +318,49 @@
   margin: 0 0 6px;
   font-size: 15px;
 }
+
+/* 观猹充值记录：只读流水，别抢充值按钮的视觉重量 */
+.payLog {
+  margin-top: 14px;
+}
+.payLog h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+.payLog ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.payLog li {
+  display: flex;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--line);
+  opacity: 0.85;
+}
+.payLog li:last-child {
+  border-bottom: none;
+}
+.payLog li span:nth-child(2) {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.payLog em {
+  font-style: normal;
+  opacity: 0.75;
+  min-width: 3.5em;
+  text-align: right;
+}
+.payLog em[data-status="paid"] {
+  color: var(--ok, #2f7a4f);
+  opacity: 1;
+}
+.payLog em[data-status="failed"],
+.payLog em[data-status="closed"],
+.payLog em[data-status="refunded"] {
+  color: var(--warn, #a1541a);
+}

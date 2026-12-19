@@ -452,6 +452,30 @@ class TokendanceKeyRow(Base):
     )
 
 
+class TokendancePaymentRow(Base):
+    """观猹充值会话的本地镜像。
+
+    钱是「用户 → 观猹」，我们只代建会话、透传收款码，不碰钱。但如果不落库，
+    用户关掉页面之后我们就再也说不出「这单到底付没付」—— 对账、客服、结算全抓瞎。
+    所以每次创建都落一行，状态以观猹 `payment/sessions/{id}` 的返回为准。
+    """
+
+    __tablename__ = "event_tokendance_payments"
+
+    session_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    account_id: Mapped[str] = mapped_column(String(64), index=True)
+    # 面额，单位元（用户自己填的充值金额）
+    amount: Mapped[int] = mapped_column(Integer, default=0)
+    # pending / paid / failed / closed / refunded，和观猹侧一一对应
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    created_at: Mapped[str] = mapped_column(String(40), index=True)
+    checked_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    paid_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # 查了几次状态：运营一眼看出哪些单子从来没被确认过
+    polls: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
 class RedemptionCodeRow(Base):
     """观猹兑换码池。码是一次性的，兑完即废，所以状态机只管一件事：别发给两个人。
 

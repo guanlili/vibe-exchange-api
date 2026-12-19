@@ -1053,6 +1053,27 @@ class TokendancePaySession(BaseModel):
     paidAt: int | None = None
 
 
+class TokendancePaymentRow(BaseModel):
+    """后台充值记录：谁、多少、什么状态、什么时候确认的。"""
+
+    sessionId: str
+    accountId: str
+    nickname: str | None = None
+    amount: int
+    status: str
+    createdAt: str
+    checkedAt: str | None = None
+    paidAt: str | None = None
+    polls: int = 0
+    note: str | None = None
+
+
+class TokendancePaymentPage(BaseModel):
+    items: list[TokendancePaymentRow]
+    total: int
+    statusCounts: dict[str, int] = Field(default_factory=dict)
+
+
 class TokendanceClaimResult(BaseModel):
     credits: float
     balance: float

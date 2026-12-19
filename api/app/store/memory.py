@@ -25,6 +25,7 @@ from app.models import (
     ShareClaimRecord,
     ShareIntentRecord,
     TokendanceKeyRecord,
+    TokendancePaymentRecord,
     TokendanceUsageRecord,
     UserEventRecord,
     UserIdentityRecord,
@@ -96,6 +97,8 @@ class Store:
         # 观猹：账号 → Key 绑定 / 兑换码 / 用量快照（快照 key=(accountId, windowKey)）
         self.td_keys: dict[str, TokendanceKeyRecord] = {}
         self.td_codes: dict[str, RedemptionCodeRecord] = {}
+        # 观猹充值会话：session_id → 记录（本地镜像，状态只认观猹返回）
+        self.td_payments: dict[str, TokendancePaymentRecord] = {}
         self.td_usage: dict[tuple[str, str], TokendanceUsageRecord] = {}
         self._seed()
 
@@ -1061,6 +1064,42 @@ class Store:
             )
             added += 1
         return {"added": added, "duplicate": duplicate, "received": len(rows)}
+
+    def put_tokendance_payment(self, record: TokendancePaymentRecord) -> None:
+        existing = self.td_payments.get(record.sessionId)
+        if existing is not None:
+            record = record.model_copy(update={"createdAt": existing.createdAt})
+        self.td_payments[record.sessionId] = record
+
+    def tokendance_payment(self, session_id: str) -> TokendancePaymentRecord | None:
+        return self.td_payments.get(session_id)
+
+    def list_tokendance_payments(
+        self,
+        *,
+        account_id: str | None = None,
+        status: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> list[TokendancePaymentRecord]:
+        rows = sorted(
+            self.td_payments.values(), key=lambda item: item.createdAt, reverse=True
+        )
+        if account_id:
+            rows = [item for item in rows if item.accountId == account_id]
+        if status:
+            rows = [item for item in rows if item.status == status]
+        return rows[offset : offset + limit]
+
+    def pending_tokendance_payments(
+        self, *, older_than: str, limit: int = 100
+    ) -> list[TokendancePaymentRecord]:
+        rows = [
+            item
+            for item in self.td_payments.values()
+            if item.status == "pending" and item.createdAt < older_than
+        ]
+        return sorted(rows, key=lambda item: item.createdAt)[:limit]
 
     def claim_redemption_code(
         self,

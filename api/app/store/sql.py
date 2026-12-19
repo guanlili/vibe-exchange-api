@@ -41,6 +41,7 @@ from app.db.tables import (
     ShareClaimRow,
     ShareIntentRow,
     TokendanceKeyRow,
+    TokendancePaymentRow,
     TokendanceUsageRow,
     UserEventRow,
     UserIdentityRow,
@@ -62,6 +63,7 @@ from app.models import (
     ShareClaimRecord,
     ShareIntentRecord,
     TokendanceKeyRecord,
+    TokendancePaymentRecord,
     TokendanceUsageRecord,
     UserEventRecord,
     UserIdentityRecord,
@@ -2246,6 +2248,79 @@ class SqlStore:
                     row = s.get(RedemptionCodeRow, code)
                     return None if row is None else self._code(row)
         return None
+
+    # —— 观猹充值会话（本地镜像） ——
+
+    @staticmethod
+    def _td_payment(row: TokendancePaymentRow) -> TokendancePaymentRecord:
+        return TokendancePaymentRecord(
+            sessionId=row.session_id,
+            accountId=row.account_id,
+            amount=row.amount,
+            status=row.status,
+            createdAt=row.created_at,
+            checkedAt=row.checked_at,
+            paidAt=row.paid_at,
+            polls=row.polls,
+            note=row.note,
+        )
+
+    def put_tokendance_payment(self, record: TokendancePaymentRecord) -> None:
+        """按 session_id upsert；`created_at` 只在首次落库时写，后来的状态更新不覆盖它。"""
+        with db_session() as s:
+            row = s.get(TokendancePaymentRow, record.sessionId)
+            if row is None:
+                row = TokendancePaymentRow(
+                    session_id=record.sessionId,
+                    created_at=record.createdAt,
+                )
+                s.add(row)
+            row.account_id = record.accountId
+            row.amount = record.amount
+            row.status = record.status
+            row.checked_at = record.checkedAt
+            row.paid_at = record.paidAt
+            row.polls = record.polls
+            row.note = record.note
+            s.flush()
+
+    def tokendance_payment(self, session_id: str) -> TokendancePaymentRecord | None:
+        with db_session() as s:
+            row = s.get(TokendancePaymentRow, session_id)
+            return None if row is None else self._td_payment(row)
+
+    def list_tokendance_payments(
+        self,
+        *,
+        account_id: str | None = None,
+        status: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> list[TokendancePaymentRecord]:
+        with db_session() as s:
+            query = select(TokendancePaymentRow)
+            if account_id:
+                query = query.where(TokendancePaymentRow.account_id == account_id)
+            if status:
+                query = query.where(TokendancePaymentRow.status == status)
+            query = query.order_by(TokendancePaymentRow.created_at.desc()).limit(limit).offset(offset)
+            return [self._td_payment(row) for row in s.scalars(query)]
+
+    def pending_tokendance_payments(
+        self, *, older_than: str, limit: int = 100
+    ) -> list[TokendancePaymentRecord]:
+        """还没确认结果的单子：按创建时间从老到新，先对最可能被忘掉的。"""
+        with db_session() as s:
+            query = (
+                select(TokendancePaymentRow)
+                .where(
+                    TokendancePaymentRow.status == "pending",
+                    TokendancePaymentRow.created_at < older_than,
+                )
+                .order_by(TokendancePaymentRow.created_at.asc())
+                .limit(limit)
+            )
+            return [self._td_payment(row) for row in s.scalars(query)]
 
     def redemption_code(self, code: str) -> RedemptionCodeRecord | None:
         with db_session() as s:
