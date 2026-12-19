@@ -203,6 +203,16 @@ export const api = {
     browserDemo ? Promise.resolve(browserDemo.tokendanceUnbind() as components["schemas"]["TokendanceKeyView"]) : unwrap(
       client.DELETE(`${base}/tokendance/key`, { params: { path } }),
     ),
+  tokendancePay: (amount: number): Promise<components["schemas"]["TokendancePaySession"]> =>
+    browserDemo ? Promise.resolve(browserDemo.tokendancePay(amount)) : unwrap(
+      client.POST(`${base}/tokendance/pay`, { params: { path }, body: { amount } }),
+    ),
+  tokendancePayStatus: (sessionId: string): Promise<components["schemas"]["TokendancePaySession"]> =>
+    browserDemo ? Promise.resolve(browserDemo.tokendancePayStatus(sessionId)) : unwrap(
+      client.GET(`${base}/tokendance/pay/{sessionId}`, {
+        params: { path: { ...path, sessionId } },
+      }),
+    ),
   tokendanceCheck: (workId: string): Promise<components["schemas"]["TokendanceCheckOut"]> => {
     if (browserDemo) throw new Error("演示模式不支持投稿自检");
     return unwrap(

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import QRCode from "qrcode";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, authSession, type MyWork } from "../../api/client";
 import { readCredentials, saveCredentials, type Credentials } from "../../api/account";
@@ -13,6 +14,13 @@ import styles from "./Me.module.css";
 
 /** 观猹授权 state 的本地暂存键：移动端只能同标签跳转，回来要靠它接上。 */
 const TD_STATE_KEY = "vibe:tokendance:state";
+
+/** 移动端只能用支付宝深链，PC 才能扫聚合码 —— 官方文档对两端的要求不一样。 */
+const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(
+  typeof navigator === "undefined" ? "" : navigator.userAgent,
+);
+
+const QUOTA_PERIOD: Record<string, string> = { month: "月", day: "日", week: "周" };
 
 /** 我的：票、投出去的钱、分享领票、邀请码。活动里用户真正会回来刷的就是这一页。 */
 export function MePage() {
@@ -116,6 +124,48 @@ export function MePage() {
     },
     onError: (e: Error) => setTdNote(e.message),
   });
+  const [payAmount, setPayAmount] = useState(10);
+  const [pay, setPay] = useState<Awaited<ReturnType<typeof api.tokendancePay>> | null>(null);
+  const [payQr, setPayQr] = useState("");
+  const [payNote, setPayNote] = useState("");
+  const createPay = useMutation({
+    mutationFn: () => api.tokendancePay(payAmount),
+    onSuccess: async (data) => {
+      setPay(data);
+      setPayNote("支付完成后这里会自动更新，不用刷新页面。");
+      if (data.paymentUrl && !IS_MOBILE) {
+        try {
+          setPayQr(await QRCode.toDataURL(data.paymentUrl, { margin: 1, width: 200 }));
+        } catch {
+          setPayQr("");
+        }
+      }
+    },
+    onError: (e: Error) => setPayNote(e.message),
+  });
+
+  // 只有 paid 才算成功：跳出支付宝、用户返回页面都不代表付过了
+  useEffect(() => {
+    if (!pay || pay.status !== "pending") return;
+    const timer = window.setInterval(() => {
+      void api
+        .tokendancePayStatus(pay.id)
+        .then((next) => {
+          setPay(next);
+          if (next.status === "paid") {
+            setPayNote("已到账，余额已更新。");
+            void cache.invalidateQueries({ queryKey: ["tokendance"] });
+          } else if (next.status === "failed" || next.status === "closed" || next.status === "refunded") {
+            setPayNote("这次支付没有完成，可以重新发起一次。");
+          }
+        })
+        .catch(() => {
+          // 轮询失败不打扰用户，下一轮继续
+        });
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [pay?.id, pay?.status, cache]);
+
   const unbind = useMutation({
     mutationFn: api.tokendanceUnbind,
     onSuccess: () => {
@@ -422,6 +472,18 @@ export function MePage() {
                 {tdStatus.data.usage.lastCallAt && (
                   <p className={styles.hint}>最后调用：{tdStatus.data.usage.lastCallAt}</p>
                 )}
+                {(tdStatus.data.key.quotaLimit != null ||
+                  tdStatus.data.key.effectiveRpm != null) && (
+                  <p className={styles.hint}>
+                    额度：
+                    {tdStatus.data.key.quotaLimit == null
+                      ? "不限量"
+                      : `每${QUOTA_PERIOD[tdStatus.data.key.quotaPeriod ?? ""] ?? ""} ¥${tdStatus.data.key.quotaLimit.toFixed(0)}`}
+                    {tdStatus.data.key.effectiveRpm
+                      ? ` · 限速 ${tdStatus.data.key.effectiveRpm} 次/分钟`
+                      : ""}
+                  </p>
+                )}
                 </div>
                 <div className={styles.actions}>
                   <button
@@ -448,6 +510,51 @@ export function MePage() {
                   </button>
                 </div>
                 {tdClaim && <p className={styles.hint}>{tdClaim}</p>}
+                <div className={styles.payBox}>
+                  <h3>续充观猹额度</h3>
+                  <p className={styles.hint}>
+                    ¥58 用完后可以在这里续。钱由你直接付给观猹，不经过我们；
+                    付完这里的余额会自动刷新。
+                  </p>
+                  <div className={styles.actions}>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={payAmount}
+                      onChange={(e) => setPayAmount(Number(e.target.value) || 1)}
+                      style={{ width: 110 }}
+                      aria-label="充值金额（元）"
+                    />
+                    <button
+                      className="btn"
+                      disabled={createPay.isPending}
+                      onClick={() => createPay.mutate()}
+                    >
+                      {createPay.isPending ? "生成中…" : "生成收款码"}
+                    </button>
+                  </div>
+                  {pay && !IS_MOBILE && payQr && (
+                    <img className={styles.qr} src={payQr} alt="支付二维码" width={200} height={200} />
+                  )}
+                  {pay && IS_MOBILE && pay.alipayUrl && pay.status === "pending" && (
+                    <div className={styles.actions}>
+                      <a className="btn" href={pay.alipayUrl}>
+                        打开支付宝付 ¥{pay.amount}
+                      </a>
+                    </div>
+                  )}
+                  {pay && (
+                    <p className={styles.hint}>
+                      {pay.status === "paid"
+                        ? "已到账"
+                        : `状态：${pay.status}。${
+                            IS_MOBILE ? "付完回到这里会自动更新。" : "扫码付完这里会自动更新。"
+                          }`}
+                    </p>
+                  )}
+                  {payNote && <p className={styles.hint}>{payNote}</p>}
+                </div>
               </>
             )}
           </section>

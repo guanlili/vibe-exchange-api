@@ -2228,6 +2228,8 @@ type TdUserRow = {
   lastCallAt?: string | null;
   checkedAt?: string | null;
   hasTrackWork: boolean;
+  workId?: string | null;
+  workTitle?: string | null;
 };
 type TdUsersData = {
   items: TdUserRow[];
@@ -2236,12 +2238,39 @@ type TdUsersData = {
   usageNote: string;
 };
 type TdRefresh = { refreshed: number; failed: number; skipped: number; refreshedAt: string };
+type TdCheck = {
+  workId: string;
+  ok: boolean;
+  items: { key: string; label: string; ok: boolean; detail?: string | null; blocking: boolean }[];
+};
 
 /** 观猹用户：全部用户一屏，已绑定的带余额与近 7 天消耗，未绑定的明确标"无数据"。 */
 function TokendanceUsers() {
   const [only, setOnly] = useState("all");
   const list = useLoad<TdUsersData>(`/admin/tokendance/users?only=${only}`, [only]);
   const [note, setNote] = useState("");
+  const [checking, setChecking] = useState("");
+  const [checkNote, setCheckNote] = useState("");
+
+  async function checkWork(workId: string) {
+    setChecking(workId);
+    setCheckNote("");
+    try {
+      const result = await call<TdCheck>("/works/" + workId + "/tokendance/check", {
+        method: "POST",
+      });
+      setCheckNote(
+        `自检${result.ok ? "通过" : "有问题"}：` +
+          result.items
+            .map((item) => `${item.ok ? "✓" : item.blocking ? "✗" : "!"} ${item.label}${item.detail ? "（" + item.detail + "）" : ""}`)
+            .join("；"),
+      );
+    } catch (e) {
+      setCheckNote(e instanceof Error ? e.message : "自检失败");
+    } finally {
+      setChecking("");
+    }
+  }
 
   async function refresh(accountId?: string) {
     setNote("");
@@ -2317,7 +2346,20 @@ function TokendanceUsers() {
                 <td>{row.bound ? row.calls7d : "—"}</td>
                 <td>{row.bound ? `¥${row.cost7d.toFixed(2)}` : "—"}</td>
                 <td>{row.lastCallAt ?? "—"}</td>
-                <td>{row.hasTrackWork ? "参赛" : "—"}</td>
+                <td>
+                  {row.hasTrackWork ? (
+                    <button
+                      className="btn alt"
+                      disabled={!row.workId || checking === row.workId}
+                      onClick={() => row.workId && void checkWork(row.workId)}
+                      title={row.workTitle ?? undefined}
+                    >
+                      {checking === row.workId ? "自检中…" : "自检"}
+                    </button>
+                  ) : (
+                    "—"
+                  )}
+                </td>
                 <td>
                   {row.bound && (
                     <button className="btn alt" onClick={() => void refresh(row.accountId)}>
@@ -2331,7 +2373,63 @@ function TokendanceUsers() {
         </table>
       )}
       {list.data && <p className={styles.hint}>{list.data.usageNote}</p>}
+      {checkNote && <p className={styles.note}>{checkNote}</p>}
+      <TokendanceLeaderboard />
     </Sect>
+  );
+}
+
+type TdAppRow = {
+  appUrl: string;
+  calls: number;
+  cost: number;
+  accounts: number;
+  workId?: string | null;
+  workTitle?: string | null;
+  author?: string | null;
+};
+type TdAppData = { items: TdAppRow[]; refreshedAt?: string | null; usageNote: string };
+
+/** 来源消耗榜：哪个作品/地址把 token 吃了。对不上作品的多半是地址填错。 */
+function TokendanceLeaderboard() {
+  const list = useLoad<TdAppData>("/admin/tokendance/leaderboard?limit=30");
+  return (
+    <div>
+      <h3>调用来源榜（近 7 天）</h3>
+      <p className={styles.hint}>
+        按 App URL 聚合各用户的用量快照。能对上作品的显示作品名；对不上的通常是作者把地址填错了，
+        或者调用不是从参评作品发出来的。
+      </p>
+      {list.error && <p className={styles.note}>{list.error}</p>}
+      {!list.data && <p className={styles.hint}>加载中…</p>}
+      {list.data && !list.data.items.length && <p className={styles.hint}>还没有调用记录。</p>}
+      {!!list.data?.items.length && (
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th>调用来源</th>
+              <th>作品</th>
+              <th>作者</th>
+              <th>调用次数</th>
+              <th>消耗</th>
+              <th>涉及账号</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.data.items.map((row) => (
+              <tr key={row.appUrl}>
+                <td>{row.appUrl}</td>
+                <td>{row.workTitle ?? "（对不上作品）"}</td>
+                <td>{row.author ?? "—"}</td>
+                <td>{row.calls}</td>
+                <td>¥{row.cost.toFixed(2)}</td>
+                <td>{row.accounts}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }
 
@@ -2388,6 +2486,30 @@ function TokendanceCodes() {
       setNote(e instanceof Error ? e.message : "导入失败");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function resolveCode(code: string, faceValue: number, outcome: "redeemed" | "void") {
+    setNote("");
+    let credits: number | undefined;
+    if (outcome === "redeemed") {
+      const input = window.prompt("确认已到账，实际到账多少元？", String(faceValue));
+      if (input == null) return;
+      credits = Number(input);
+      if (!Number.isFinite(credits) || credits <= 0) {
+        setNote("金额要填一个大于 0 的数字");
+        return;
+      }
+    }
+    try {
+      await call(`/admin/tokendance/codes/${encodeURIComponent(code)}/resolve`, {
+        method: "POST",
+        body: JSON.stringify({ outcome, credits }),
+      });
+      setNote(outcome === "redeemed" ? "已标记为到账" : "已释放，用户可以重新领一枚");
+      list.reload();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "处理失败");
     }
   }
 
@@ -2472,6 +2594,7 @@ function TokendanceCodes() {
               <th>入库</th>
               <th>领取时间</th>
               <th>到账时间</th>
+              <th>对账</th>
             </tr>
           </thead>
           <tbody>
@@ -2486,6 +2609,26 @@ function TokendanceCodes() {
                 <td>{row.createdAt}</td>
                 <td>{row.claimedAt ?? "—"}</td>
                 <td>{row.redeemedAt ?? "—"}</td>
+                <td>
+                  {row.status === "pending" ? (
+                    <>
+                      <button
+                        className="btn alt"
+                        onClick={() => void resolveCode(row.code, row.faceValue, "redeemed")}
+                      >
+                        已到账
+                      </button>{" "}
+                      <button
+                        className="btn alt"
+                        onClick={() => void resolveCode(row.code, row.faceValue, "void")}
+                      >
+                        没到账
+                      </button>
+                    </>
+                  ) : (
+                    "—"
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

@@ -19,6 +19,7 @@ import hashlib
 import os
 import secrets
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -249,6 +250,70 @@ def redeem(key: str, code: str) -> int:
         except (TypeError, ValueError):
             credits = 0
     return credits
+
+
+def _session_view(body: Any) -> dict[str, Any]:
+    item = (body or {}).get("session") if isinstance(body, dict) else None
+    item = item if isinstance(item, dict) else {}
+    return {
+        "id": item.get("id"),
+        "amount": item.get("amount"),
+        "status": item.get("status"),
+        "paymentUrl": item.get("payment_url"),
+        "alipayUrl": item.get("alipay_url"),
+        "expiredAt": item.get("expired_at"),
+        "createdAt": item.get("created_at"),
+        "paidAt": item.get("paid_at"),
+    }
+
+
+def create_payment_session(key: str, amount: int) -> dict[str, Any]:
+    """用本人的 Key 给他自己的观猹账户充值。
+
+    钱由用户直接付给观猹（扫码 / 唤起支付宝），**不经过我们**，所以我们不碰资金、
+    也不需要商户资质。`amount` 单位为元，官方只收 1–100000 的整数。
+    """
+    body = _request(
+        "POST",
+        "/portal/api/v1/payment/sessions",
+        key=key,
+        json={"amount": int(amount)},
+    )
+    return _session_view(body)
+
+
+def payment_status(key: str, session_id: str) -> dict[str, Any]:
+    body = _request(
+        "GET", f"/portal/api/v1/payment/sessions/{quote(str(session_id), safe='')}", key=key
+    )
+    return _session_view(body)
+
+
+def usage_all(
+    key: str,
+    *,
+    window: str | None = None,
+    page: int = 500,
+    max_pages: int = 3,
+) -> tuple[list[dict[str, Any]], bool]:
+    """把 7 天明细翻页拉全（单页上限 500，官方没有 `total`）。
+
+    返回 `(rows, truncated)`：`truncated=True` 表示翻到 `max_pages` 还是满页，
+    说明这位用户调用量已经超过我们愿意在一次刷新里承担的量级。
+    """
+    rows: list[dict[str, Any]] = []
+    end_id: str | None = None
+    for _ in range(max(1, max_pages)):
+        batch = usage(key, limit=page, end_id=end_id, window=window)
+        rows.extend(batch)
+        if len(batch) < page:
+            return rows, False
+        last = batch[-1].get("id") if batch else None
+        if not last or str(last) == (end_id or ""):
+            # 没有 id 就没法再往后翻；宁可停在已拿到的部分，也不要死循环
+            return rows, True
+        end_id = str(last)
+    return rows, True
 
 
 def model_ids(key: str) -> set[str]:

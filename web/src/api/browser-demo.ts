@@ -202,6 +202,30 @@ export const browserDemo = {
   tokendanceUnbind() {
     return { bound: false };
   },
+  tokendancePay(amount: number) {
+    return {
+      id: "demo-session",
+      amount,
+      status: "pending",
+      paymentUrl: "https://pay.example.com/demo",
+      alipayUrl: "alipays://platformapi/startapp?appId=demo",
+      expiredAt: null,
+      createdAt: null,
+      paidAt: null,
+    };
+  },
+  tokendancePayStatus(sessionId: string) {
+    return {
+      id: sessionId,
+      amount: 10,
+      status: "pending",
+      paymentUrl: "https://pay.example.com/demo",
+      alipayUrl: "alipays://platformapi/startapp?appId=demo",
+      expiredAt: null,
+      createdAt: null,
+      paidAt: null,
+    };
+  },
   myWorks() {
     return [];
   },

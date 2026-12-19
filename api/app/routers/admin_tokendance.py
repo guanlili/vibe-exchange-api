@@ -25,7 +25,10 @@ from app.routers.admin import _collect_users
 from app.routers.tokendance import USAGE_WINDOW, _refresh_usage
 from app.schemas import (
     Envelope,
+    TokendanceAppPage,
+    TokendanceAppRow,
     TokendanceCodePage,
+    TokendanceCodeResolveIn,
     TokendanceCodeRow,
     TokendanceImportIn,
     TokendanceImportResult,
@@ -100,7 +103,11 @@ def users(
 ) -> Envelope[TokendanceUserPage]:
     accounts = _collect_users(None, None, False, None)
     works = store.list_works()
-    track_authors = {work.authorId for work in works if work.tokendanceTrack}
+    # 每位作者留一件赛道作品给后台做自检入口（有多件时取最新的那件）
+    track_works: dict[str, object] = {}
+    for work in sorted(works, key=lambda item: item.createdAt):
+        if work.tokendanceTrack:
+            track_works[work.authorId] = work
     keys = {record.accountId: record for record in store.list_tokendance_keys(limit=1000)}
 
     items: list[TokendanceUserRow] = []
@@ -108,7 +115,8 @@ def users(
     for account in accounts:
         record = keys.get(account.accountId)
         usage = store.tokendance_usage(account.accountId, USAGE_WINDOW)
-        has_track = account.accountId in track_authors
+        track = track_works.get(account.accountId)
+        has_track = track is not None
         if only == "bound" and record is None:
             continue
         if only == "unbound" and record is not None:
@@ -138,6 +146,8 @@ def users(
                 lastCallAt=None if usage is None else usage.lastCallAt,
                 checkedAt=None if record is None else record.checkedAt,
                 hasTrackWork=has_track,
+                workId=None if track is None else track.workId,
+                workTitle=None if track is None else track.title,
             )
         )
     items.sort(key=lambda row: (row.cost7d, row.calls7d), reverse=True)
@@ -303,3 +313,116 @@ def _cell(value: str) -> str:
     if text[:1] in {"=", "+", "-", "@"}:
         return "'" + text
     return text
+
+
+@router.get(
+    "/admin/tokendance/leaderboard",
+    response_model=Envelope[TokendanceAppPage],
+    summary="按调用来源（App URL）聚合的近 7 天消耗榜",
+)
+def leaderboard(
+    admin: AdminDep,
+    limit: int = Query(default=50, ge=1, le=500),
+) -> Envelope[TokendanceAppPage]:
+    """「哪件作品/哪个地址把 token 吃了」——运营分奖金、判断推广力度的依据。
+
+    数据来自各用户用量快照里的 `appUrls`，按地址累加；同一个地址被多人使用会合并。
+    """
+    works = store.list_works()
+    by_url = {work.appUrl: work for work in works if work.appUrl}
+    accounts = {account.accountId: account for account in _collect_users(None, None, False, None)}
+
+    buckets: dict[str, dict[str, object]] = {}
+    latest: str | None = None
+    for record in store.list_tokendance_keys(limit=1000):
+        usage = store.tokendance_usage(record.accountId, USAGE_WINDOW)
+        if usage is None:
+            continue
+        if latest is None or usage.refreshedAt > latest:
+            latest = usage.refreshedAt
+        for url, data in usage.appUrls.items():
+            bucket = buckets.setdefault(
+                url, {"calls": 0, "cost": 0, "accounts": set()}
+            )
+            bucket["calls"] = int(bucket["calls"]) + int(data.get("calls", 0))  # type: ignore[arg-type]
+            bucket["cost"] = int(bucket["cost"]) + int(data.get("cost", 0))  # type: ignore[arg-type]
+            bucket["accounts"].add(record.accountId)  # type: ignore[union-attr]
+
+    items: list[TokendanceAppRow] = []
+    for url, bucket in buckets.items():
+        work = by_url.get(url)
+        author = accounts.get(work.authorId) if work is not None else None
+        items.append(
+            TokendanceAppRow(
+                appUrl=url,
+                calls=int(bucket["calls"]),  # type: ignore[arg-type]
+                cost=round(int(bucket["cost"]) / td.MICRO_PER_YUAN, 2),  # type: ignore[arg-type]
+                accounts=len(bucket["accounts"]),  # type: ignore[arg-type]
+                workId=None if work is None else work.workId,
+                workTitle=None if work is None else work.title,
+                author=None if author is None else author.nickname,
+            )
+        )
+    items.sort(key=lambda row: (row.cost, row.calls), reverse=True)
+    return Envelope(
+        data=TokendanceAppPage(
+            items=items[:limit],
+            refreshedAt=latest,
+            usageNote=USAGE_NOTE,
+        )
+    )
+
+
+@router.post(
+    "/admin/tokendance/codes/{code}/resolve",
+    response_model=Envelope[TokendanceCodeRow],
+    summary="对账一枚 pending 兑换码：确认到账，或确认没到账并释放给用户重领",
+)
+def resolve_code(
+    admin: AdminDep,
+    code: str,
+    payload: TokendanceCodeResolveIn,
+) -> Envelope[TokendanceCodeRow]:
+    """`pending` 是「调用超时、结果未知」，只有人能判。
+
+    确认到账 → 标 redeemed（用户保持已领）；
+    确认没到账 → 标 void（这枚码作废，用户下次点领取会自动拿一枚新的）。
+    """
+    row = store.redemption_code(code)
+    if row is None:
+        raise ApiError("NOT_FOUND", "没有这枚码", 404)
+    if row.status != "pending":
+        raise ApiError("CONFLICT", f"只有待对账的码需要处理，这枚是 {row.status}", 409)
+
+    if payload.outcome == "redeemed":
+        if payload.credits is None:
+            raise ApiError("INVALID_ARGUMENT", "确认到账必须填实际到账金额（元）", 400)
+        credits = int(round(payload.credits * td.MICRO_PER_YUAN))
+        store.mark_redemption_code(
+            code, "redeemed", credits=credits, note=f"运营对账：确认到账（{admin.nickname}）"
+        )
+    else:
+        store.mark_redemption_code(code, "void", note=f"运营对账：未到账，释放（{admin.nickname}）")
+
+    _audit(
+        "tokendance.code.resolve",
+        admin.accountId,
+        code[:4] + "…" + code[-4:],
+        f"{payload.outcome}（account={row.accountId}）",
+    )
+    updated = store.redemption_code(code)
+    assert updated is not None
+    return Envelope(
+        data=TokendanceCodeRow(
+            code=updated.code,
+            faceValue=updated.faceValue,
+            batch=updated.batch,
+            status=updated.status,
+            accountId=updated.accountId,
+            credits=None if updated.credits is None else round(updated.credits / td.MICRO_PER_YUAN, 2),
+            note=updated.note,
+            createdAt=updated.createdAt,
+            claimedAt=updated.claimedAt,
+            redeemedAt=updated.redeemedAt,
+        )
+    )

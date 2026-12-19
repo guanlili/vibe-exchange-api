@@ -196,11 +196,10 @@ def create_app() -> FastAPI:
     @app.exception_handler(ApiError)
     async def handle_api_error(_: Request, exc: ApiError) -> JSONResponse:
         headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
-        return JSONResponse(
-            status_code=exc.status,
-            content={"error": {"code": exc.code, "message": exc.message}},
-            headers=headers,
-        )
+        error: dict[str, object] = {"code": exc.code, "message": exc.message}
+        if exc.recovery:
+            error["recovery"] = exc.recovery
+        return JSONResponse(status_code=exc.status, content={"error": error}, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation(_: Request, exc: RequestValidationError) -> JSONResponse:

@@ -44,6 +44,8 @@ from app.schemas import (
     TokendanceClaimResult,
     TokendanceClaimState,
     TokendanceKeyView,
+    TokendancePayIn,
+    TokendancePaySession,
     TokendanceStatus,
     TokendanceUsageView,
 )
@@ -71,15 +73,22 @@ def _guard_enabled() -> None:
 
 
 def _as_error(exc: td.TokendanceError) -> ApiError:
+    """把远端四类错误翻译成给用户的话，并把官方 `Recovery-Action` 一起带出去。
+
+    前端据 `recovery` 给不同动作：重新授权 / 换模型 / 稍后重试，
+    比笼统一句"出错了"有用得多。
+    """
     if exc.kind == "unauthorized":
-        return ApiError("TOKENDANCE_REAUTH", "观猹授权已失效，请重新绑定", 409)
+        return ApiError("TOKENDANCE_REAUTH", "观猹授权已失效，请重新绑定", 409, recovery=exc.recovery)
     if exc.kind == "forbidden":
-        return ApiError("TOKENDANCE_FORBIDDEN", "这把 Key 没有该模型的权限，或应用被禁用", 409)
+        return ApiError(
+            "TOKENDANCE_FORBIDDEN", "这把 Key 没有该模型的权限，或应用被禁用", 409, recovery=exc.recovery
+        )
     if exc.kind == "rate_limited":
-        return ApiError("TOKENDANCE_BUSY", "观猹接口繁忙，请稍后再试", 429)
+        return ApiError("TOKENDANCE_BUSY", "观猹接口繁忙，请稍后再试", 429, recovery=exc.recovery)
     if exc.kind == "bad_request":
-        return ApiError("TOKENDANCE_BAD_REQUEST", exc.message, 400)
-    return ApiError("TOKENDANCE_UNAVAILABLE", "观猹服务暂不可用，请稍后再试", 503)
+        return ApiError("TOKENDANCE_BAD_REQUEST", exc.message, 400, recovery=exc.recovery)
+    return ApiError("TOKENDANCE_UNAVAILABLE", "观猹服务暂不可用，请稍后再试", 503, recovery=exc.recovery)
 
 
 def _plain_key(account_id: str) -> tuple[str, TokendanceKeyRecord]:
@@ -174,6 +183,9 @@ def _bind(account_id: str, code: str, verifier: str) -> TokendanceKeyRecord:
         credits=snapshot["credits"],
         creditsUsed=snapshot["creditsUsed"],
         checkedAt=stamp,
+        quotaLimit=info.get("quotaLimit"),
+        quotaPeriod=(str(info.get("quotaPeriod") or "") or None),
+        effectiveRpm=info.get("effectiveRpm"),
         createdAt=existing.createdAt if existing else stamp,
         updatedAt=stamp,
     )
@@ -239,7 +251,8 @@ def _refresh_usage(account_id: str, key: str, *, force: bool = False) -> Tokenda
         if age < SNAPSHOT_TTL:
             return cached
     try:
-        rows = td.usage(key, limit=500, window=_usage_window())
+        # 单页上限 500，重度用户 7 天不止一页；翻到不满页为止（最多 3 页）。
+        rows, _truncated = td.usage_all(key, window=_usage_window())
     except td.TokendanceError as exc:
         if exc.kind in {"unauthorized", "forbidden"}:
             # 用户在观猹控制台删了/停用了这把 Key：本地必须跟着失效，
@@ -304,6 +317,9 @@ def _key_view(record: TokendanceKeyRecord | None) -> TokendanceKeyView:
         credits=None if record.credits is None else round(record.credits / td.MICRO_PER_YUAN, 2),
         creditsUsed=None if record.creditsUsed is None else round(record.creditsUsed / td.MICRO_PER_YUAN, 2),
         checkedAt=record.checkedAt,
+        quotaLimit=None if record.quotaLimit is None else round(record.quotaLimit / td.MICRO_PER_YUAN, 2),
+        quotaPeriod=record.quotaPeriod,
+        effectiveRpm=record.effectiveRpm,
     )
     try:
         view.keyMasked = secretbox.mask(secretbox.decrypt(record.keyEnc))
@@ -537,6 +553,75 @@ def unbind(account: AccountDep) -> Envelope[TokendanceKeyView]:
     store.drop_tokendance_key(account.accountId)
     _audit("tokendance.unbind", account.accountId, "-", "解绑观猹 Key")
     return Envelope(data=TokendanceKeyView())
+
+
+def _pay_session(session: dict[str, Any]) -> TokendancePaySession:
+    return TokendancePaySession(
+        id=str(session.get("id") or ""),
+        amount=int(session.get("amount") or 0),
+        status=str(session.get("status") or "pending"),
+        paymentUrl=session.get("paymentUrl"),
+        alipayUrl=session.get("alipayUrl"),
+        expiredAt=session.get("expiredAt"),
+        createdAt=session.get("createdAt"),
+        paidAt=session.get("paidAt"),
+    )
+
+
+@router.post(
+    "/tokendance/pay",
+    response_model=Envelope[TokendancePaySession],
+    summary="给自己的观猹账户充值（钱由用户直接付给观猹，不经我们）",
+)
+def create_pay(body: TokendancePayIn, account: AccountDep) -> Envelope[TokendancePaySession]:
+    """¥58 花完后站内直接续，不用跳去观猹控制台。
+
+    资金流是「用户 → 观猹」，我们只代为创建会话、透传收款码，
+    所以不碰钱、不需要商户资质。
+    """
+    _guard_enabled()
+    key, _record = _plain_key(account.accountId)
+    try:
+        session = td.create_payment_session(key, body.amount)
+    except td.TokendanceError as exc:
+        raise _as_error(exc) from exc
+    _audit(
+        "tokendance.pay.create",
+        account.accountId,
+        str(session.get("id") or "-")[:12],
+        f"创建充值会话 {body.amount} 元",
+    )
+    return Envelope(data=_pay_session(session))
+
+
+@router.get(
+    "/tokendance/pay/{sessionId}",
+    response_model=Envelope[TokendancePaySession],
+    summary="查询充值会话状态（paid 才算成功，以它为准，不以跳出支付宝为准）",
+)
+def pay_status(sessionId: str, account: AccountDep) -> Envelope[TokendancePaySession]:
+    _guard_enabled()
+    if not sessionId or len(sessionId) > 128:
+        raise invalid("充值会话不存在")
+    key, _record = _plain_key(account.accountId)
+    try:
+        session = td.payment_status(key, sessionId)
+    except td.TokendanceError as exc:
+        raise _as_error(exc) from exc
+    if session.get("status") == "paid":
+        # 到账了顺手刷一次余额，用户不用等 30 分钟的定时任务
+        try:
+            snapshot = td.balance(key)
+            store.touch_tokendance_balance(
+                account.accountId,
+                balance=snapshot["balance"],
+                credits=snapshot["credits"],
+                credits_used=snapshot["creditsUsed"],
+                checked_at=iso(now()),
+            )
+        except (td.TokendanceError, AttributeError):
+            pass
+    return Envelope(data=_pay_session(session))
 
 
 def _host(url: str | None) -> str:

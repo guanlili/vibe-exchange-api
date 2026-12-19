@@ -1070,6 +1070,9 @@ class Store:
             return record
         return None
 
+    def redemption_code(self, code: str) -> RedemptionCodeRecord | None:
+        return self.td_codes.get(code)
+
     def mark_redemption_code(
         self,
         code: str,

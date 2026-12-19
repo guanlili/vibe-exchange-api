@@ -225,6 +225,9 @@ class TokendanceKeyRecord(BaseModel):
     credits: int | None = None
     creditsUsed: int | None = None
     checkedAt: str | None = None
+    quotaLimit: int | None = None
+    quotaPeriod: str | None = None
+    effectiveRpm: int | None = None
     createdAt: str
     updatedAt: str
 
@@ -233,7 +236,8 @@ class RedemptionCodeRecord(BaseModel):
     code: str
     faceValue: int = 58
     batch: str = "default"
-    status: Literal["unused", "claimed", "redeemed", "invalid", "pending"] = "unused"
+    # void = 运营对账确认「没到账」，把这枚码作废并放用户去重新领
+    status: Literal["unused", "claimed", "redeemed", "invalid", "pending", "void"] = "unused"
     accountId: str | None = None
     credits: int | None = None
     note: str | None = None

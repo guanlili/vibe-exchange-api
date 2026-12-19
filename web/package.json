@@ -1,6 +1,1 @@
-{
-"name":"linkgen-vibe","private":true,"type":"module","engines":{"node":">=24"},
-"scripts":{"dev":"vite","dev:demo":"vite --mode demo --configLoader native","build":"tsc --noEmit && vite build","build:demo":"tsc --noEmit && vite build --mode demo --configLoader native","contract":"node scripts/sync-contract.mjs","check":"tsc --noEmit","format":"prettier --write src scripts vite.config.ts index.html --ignore-path .prettierignore"},
-"dependencies":{"@tanstack/react-query":"^5","openapi-fetch":"^0.15","react":"^19","react-dom":"^19","react-router-dom":"^7"},
-"devDependencies":{"@types/node":"^24","@types/react":"^19","@types/react-dom":"^19","typescript":"^5.9","vite":"^8","openapi-typescript":"^7","prettier":"^3"}
-}
+{"name":"linkgen-vibe","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"dev":"vite","dev:demo":"vite --mode demo --configLoader native","build":"tsc --noEmit && vite build","build:demo":"tsc --noEmit && vite build --mode demo --configLoader native","contract":"node scripts/sync-contract.mjs","check":"tsc --noEmit","format":"prettier --write src scripts vite.config.ts index.html --ignore-path .prettierignore"},"dependencies":{"@tanstack/react-query":"^5","openapi-fetch":"^0.15","qrcode":"^1.5.4","react":"^19","react-dom":"^19","react-router-dom":"^7"},"devDependencies":{"@types/node":"^24","@types/qrcode":"^1.5.6","@types/react":"^19","@types/react-dom":"^19","openapi-typescript":"^7","prettier":"^3","typescript":"^5.9","vite":"^8"}}

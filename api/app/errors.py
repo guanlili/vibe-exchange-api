@@ -8,12 +8,22 @@ from __future__ import annotations
 
 
 class ApiError(Exception):
-    def __init__(self, code: str, message: str, status: int = 400) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        status: int = 400,
+        *,
+        recovery: str | None = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.status = status
         self.retry_after: int | None = None
+        # 合作方在 `TokenDance-Recovery-Action` 里给的「下一步该做什么」，
+        # 原样透给前端做不同引导（重新授权 / 换模型 / 稍后重试）。
+        self.recovery = recovery
 
 
 def need_login() -> ApiError:

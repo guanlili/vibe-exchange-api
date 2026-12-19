@@ -154,6 +154,11 @@ class SqlStore:
                 "app_url": "VARCHAR(300)",
                 "model_slug": "VARCHAR(64)",
             },
+            "event_tokendance_keys": {
+                "quota_limit": "BIGINT",
+                "quota_period": "VARCHAR(16)",
+                "effective_rpm": "INTEGER",
+            },
         }
         dialect = engine.dialect.name
         with engine.begin() as conn:
@@ -1992,6 +1997,9 @@ class SqlStore:
             credits=row.credits,
             creditsUsed=row.credits_used,
             checkedAt=row.checked_at,
+            quotaLimit=row.quota_limit,
+            quotaPeriod=row.quota_period,
+            effectiveRpm=row.effective_rpm,
             createdAt=row.created_at,
             updatedAt=row.updated_at,
         )
@@ -2030,6 +2038,9 @@ class SqlStore:
             row.credits = record.credits
             row.credits_used = record.creditsUsed
             row.checked_at = record.checkedAt
+            row.quota_limit = record.quotaLimit
+            row.quota_period = record.quotaPeriod
+            row.effective_rpm = record.effectiveRpm
             row.updated_at = record.updatedAt
             try:
                 s.flush()
@@ -2160,6 +2171,11 @@ class SqlStore:
                     row = s.get(RedemptionCodeRow, code)
                     return None if row is None else self._code(row)
         return None
+
+    def redemption_code(self, code: str) -> RedemptionCodeRecord | None:
+        with db_session() as s:
+            row = s.get(RedemptionCodeRow, code)
+            return None if row is None else self._code(row)
 
     def mark_redemption_code(
         self,

@@ -300,3 +300,21 @@
   background: transparent;
   color: inherit;
 }
+
+/* 观猹续充：二维码要白底才能扫得出来 */
+.qr {
+  display: block;
+  margin: 12px auto;
+  padding: 8px;
+  background: #fff;
+  border-radius: 10px;
+}
+.payBox {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.payBox h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}

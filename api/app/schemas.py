@@ -33,6 +33,8 @@ class Envelope(BaseModel, Generic[T]):
 class ErrorDetail(BaseModel):
     code: str
     message: str
+    # 合作方（观猹）给的修复引导；本系统自己的错误不带
+    recovery: str | None = None
 
 
 class ErrorEnvelope(BaseModel):
@@ -980,6 +982,10 @@ class TokendanceKeyView(BaseModel):
     credits: float | None = None
     creditsUsed: float | None = None
     checkedAt: str | None = None
+    # 额度：quotaLimit 为 None 表示这把 Key 不限量；effectiveRpm 是官方算出的实际限速
+    quotaLimit: float | None = None
+    quotaPeriod: str | None = None
+    effectiveRpm: int | None = None
 
 
 class TokendanceUsageView(BaseModel):
@@ -1020,6 +1026,25 @@ class TokendanceAuthOut(BaseModel):
 class TokendanceBindIn(BaseModel):
     code: str = Field(min_length=8, max_length=512)
     state: str | None = Field(default=None, max_length=2048)
+
+
+class TokendancePayIn(BaseModel):
+    """给自己的观猹账户充值。官方收 1–100000 的整数元，我们收紧到 1 万，够用且不易手滑。"""
+
+    amount: int = Field(ge=1, le=10000)
+
+
+class TokendancePaySession(BaseModel):
+    id: str
+    amount: int
+    status: str
+    # PC 端渲染成二维码，移动端**不要**打开它（它是聚合码内容，不是网页地址）
+    paymentUrl: str | None = None
+    # 移动端由用户点击唤起支付宝；缺失就提示改用 PC 扫码
+    alipayUrl: str | None = None
+    expiredAt: int | None = None
+    createdAt: int | None = None
+    paidAt: int | None = None
 
 
 class TokendanceClaimResult(BaseModel):
@@ -1074,6 +1099,9 @@ class TokendanceUserRow(BaseModel):
     lastCallAt: str | None = None
     checkedAt: str | None = None
     hasTrackWork: bool = False
+    # 这位用户最近一件观猹赛道作品，后台据此直接发起自检
+    workId: str | None = None
+    workTitle: str | None = None
 
 
 class TokendanceUserPage(BaseModel):
@@ -1081,6 +1109,35 @@ class TokendanceUserPage(BaseModel):
     total: int
     refreshedAt: str | None = None
     usageNote: str
+
+
+class TokendanceAppRow(BaseModel):
+    """一个调用来源（App URL）在近 7 天的合计消耗。
+
+    `workTitle` 有值说明这个地址和某件参评作品登记的 App URL 对上了；
+    没对上多半是作者把地址填错，或者调用不是从参评作品发出的。
+    """
+
+    appUrl: str
+    calls: int
+    cost: float
+    accounts: int
+    workId: str | None = None
+    workTitle: str | None = None
+    author: str | None = None
+
+
+class TokendanceAppPage(BaseModel):
+    items: list[TokendanceAppRow]
+    refreshedAt: str | None = None
+    usageNote: str
+
+
+class TokendanceCodeResolveIn(BaseModel):
+    """运营对账一枚 `pending` 的码：确认到账（redeemed）或确认没到账（void）。"""
+
+    outcome: Literal["redeemed", "void"]
+    credits: float | None = Field(default=None, ge=0, le=100000)
 
 
 class TokendanceRefreshIn(BaseModel):

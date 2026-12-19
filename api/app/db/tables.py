@@ -431,6 +431,10 @@ class TokendanceKeyRow(Base):
     credits: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     credits_used: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     checked_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # 这把 Key 的额度：限额（微元，NULL=不限）、周期（month/…，NULL=不限）、实际 rpm
+    quota_limit: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    quota_period: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    effective_rpm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[str] = mapped_column(String(40))
     updated_at: Mapped[str] = mapped_column(String(40))
 
