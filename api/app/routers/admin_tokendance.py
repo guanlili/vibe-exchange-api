@@ -17,8 +17,9 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 
 from app.deps import API_PREFIX, ERROR_RESPONSES, AdminDep, require_event
+from app.domain import codebatches
 from app.domain import tokendance as td
-from app.errors import ApiError
+from app.errors import ApiError, invalid, not_found
 from app.domain.clock import iso, now
 from app.models import AuditRecord
 from app.routers.admin import _collect_users
@@ -27,6 +28,9 @@ from app.schemas import (
     Envelope,
     TokendanceAppPage,
     TokendanceAppRow,
+    TokendanceBatchPage,
+    TokendanceBatchPatch,
+    TokendanceBatchRow,
     TokendanceCodePage,
     TokendanceCodeResolveIn,
     TokendanceCodeRow,
@@ -230,9 +234,17 @@ def codes(
     )
 
 
-def _parse_codes(text: str, batch: str, face_value: int) -> tuple[list[tuple[str, int, str]], int]:
+def _parse_codes(
+    text: str, batch: str, face_value: int | None
+) -> tuple[list[tuple[str, int, str]], int, int]:
+    """解析粘贴的码。返回 `(行, 格式错的行数, 缺面额的行数)`。
+
+    `face_value` 现在是可空：文本里每行自带面额时可以只贴 `码,面额`；
+    两头都没有面额的行不猜（默认 58 那个老值害过人），单独计数交给调用方报错。
+    """
     rows: list[tuple[str, int, str]] = []
     bad = 0
+    missing = 0
     for line in text.splitlines():
         cells = [cell.strip() for cell in line.replace("，", ",").split(",")]
         code = cells[0] if cells else ""
@@ -248,9 +260,12 @@ def _parse_codes(text: str, batch: str, face_value: int) -> tuple[list[tuple[str
             except ValueError:
                 bad += 1
                 continue
+        if value is None:
+            missing += 1
+            continue
         row_batch = cells[2] if len(cells) > 2 and cells[2] else batch
         rows.append((code, max(1, min(value, 100_000)), row_batch[:64]))
-    return rows, bad
+    return rows, bad, missing
 
 
 @router.post(
@@ -259,7 +274,11 @@ def _parse_codes(text: str, batch: str, face_value: int) -> tuple[list[tuple[str
     summary="批量导入兑换码（一行一枚，支持 码,面额,批次）",
 )
 def import_codes(admin: AdminDep, payload: TokendanceImportIn) -> Envelope[TokendanceImportResult]:
-    rows, bad = _parse_codes(payload.text, payload.batch, payload.faceValue)
+    rows, bad, missing = _parse_codes(payload.text, payload.batch, payload.faceValue)
+    if missing:
+        raise invalid(
+            f"面额必填：有 {missing} 行没写面额。填一个统一面额，或把行写成「码,面额」"
+        )
     result = store.import_redemption_codes(rows)
     _audit(
         "tokendance.codes.import",
@@ -275,6 +294,50 @@ def import_codes(admin: AdminDep, payload: TokendanceImportIn) -> Envelope[Token
             stats=store.redemption_stats(),
         )
     )
+
+
+@router.get(
+    "/admin/tokendance/batches",
+    response_model=Envelope[TokendanceBatchPage],
+    summary="兑换码批次：每批总量、余量、是否停发",
+)
+def batches(admin: AdminDep) -> Envelope[TokendanceBatchPage]:
+    paused = codebatches.closed()
+    rows = [
+        TokendanceBatchRow(
+            batch=str(item["batch"]),
+            faceValueMin=int(item["faceValueMin"]),
+            faceValueMax=int(item["faceValueMax"]),
+            total=int(item["total"]),
+            unused=int(item["unused"]),
+            closed=str(item["batch"]) in paused,
+        )
+        for item in store.code_batches()
+    ]
+    return Envelope(data=TokendanceBatchPage(items=rows, closed=sorted(paused)))
+
+
+@router.patch(
+    "/admin/tokendance/batches/{batch}",
+    response_model=Envelope[TokendanceBatchPage],
+    summary="停发 / 恢复一个兑换码批次",
+)
+def patch_batch(
+    admin: AdminDep, batch: str, payload: TokendanceBatchPatch
+) -> Envelope[TokendanceBatchPage]:
+    if payload.status not in {"open", "closed"}:
+        raise invalid("status 只能是 open 或 closed")
+    known = {str(item["batch"]) for item in store.code_batches()}
+    if batch not in known:
+        raise not_found("没有这个批次")
+    codebatches.set_closed(batch, payload.status == "closed")
+    _audit(
+        "tokendance.code.batch",
+        admin.accountId,
+        batch,
+        "停发" if payload.status == "closed" else "恢复发放",
+    )
+    return batches(admin)
 
 
 @router.get("/admin/tokendance/codes.csv", summary="导出兑换码发放记录（CSV，含 BOM）")

@@ -2447,6 +2447,15 @@ type TdCodeRow = {
 };
 type TdCodesData = { stats: Record<string, number>; items: TdCodeRow[] };
 type TdImport = { added: number; duplicate: number; received: number; stats: Record<string, number> };
+type TdBatchRow = {
+  batch: string;
+  faceValueMin: number;
+  faceValueMax: number;
+  total: number;
+  unused: number;
+  closed: boolean;
+};
+type TdBatchData = { items: TdBatchRow[]; closed: string[] };
 
 const CODE_STATUS: Record<string, string> = {
   unused: "未发放",
@@ -2465,7 +2474,7 @@ function TokendanceCodes() {
   );
   const [text, setText] = useState("");
   const [batch, setBatch] = useState("");
-  const [face, setFace] = useState(58);
+  const [face, setFace] = useState<number | "">("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -2475,7 +2484,11 @@ function TokendanceCodes() {
     try {
       const result = await call<TdImport>("/admin/tokendance/codes/import", {
         method: "POST",
-        body: JSON.stringify({ text, batch: batch || "default", faceValue: face }),
+        body: JSON.stringify({
+          text,
+          batch: batch || "default",
+          faceValue: face === "" ? null : face,
+        }),
       });
       setNote(
         `导入完成：新增 ${result.added}，重复 ${result.duplicate}，共收到 ${result.received} 行`,
@@ -2486,6 +2499,27 @@ function TokendanceCodes() {
       setNote(e instanceof Error ? e.message : "导入失败");
     } finally {
       setBusy(false);
+    }
+  }
+
+  const batches = useLoad<TdBatchData>("/admin/tokendance/batches", []);
+
+  async function toggleBatch(name: string, closed: boolean) {
+    setNote("");
+    try {
+      await call(`/admin/tokendance/batches/${encodeURIComponent(name)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: closed ? "closed" : "open" }),
+      });
+      setNote(
+        closed
+          ? `已停发批次 ${name}：池里剩下的码不再发给用户`
+          : `已恢复批次 ${name}，余量可以继续领`,
+      );
+      batches.reload();
+      list.reload();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "操作失败");
     }
   }
 
@@ -2527,8 +2561,8 @@ function TokendanceCodes() {
   return (
     <Sect>
       <p className={styles.hint}>
-        参赛者在「我的」页自助领取 ¥58，我们服务端代兑。重复导入同一枚码不会覆盖已用状态，
-        所以可以放心把整批再导一遍。
+        参赛者在「我的」页自助领取，我们服务端代兑。重复导入同一枚码不会覆盖已用状态，
+        所以可以放心把整批再导一遍。面额必须按观猹发码时的真实面额填，不要沿用默认值。
       </p>
       {stats && (
         <p className={styles.hint}>
@@ -2537,10 +2571,54 @@ function TokendanceCodes() {
         </p>
       )}
 
+      {!!batches.data?.items.length && (
+        <div>
+          <p className={styles.hint}>
+            批次停发后，池里这一批剩下的码不再发给用户；已经领走的照旧，不影响已到账的人。
+          </p>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>批次</th>
+                <th>面额</th>
+                <th>总量</th>
+                <th>余量</th>
+                <th>状态</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {batches.data.items.map((row) => (
+                <tr key={row.batch}>
+                  <td>{row.batch}</td>
+                  <td>
+                    {row.faceValueMin === row.faceValueMax
+                      ? `¥${row.faceValueMin}`
+                      : `¥${row.faceValueMin}–${row.faceValueMax}`}
+                  </td>
+                  <td>{row.total}</td>
+                  <td>{row.unused}</td>
+                  <td>{row.closed ? "已停发" : "发放中"}</td>
+                  <td>
+                    <button
+                      className="btn alt"
+                      onClick={() => void toggleBatch(row.batch, !row.closed)}
+                    >
+                      {row.closed ? "恢复" : "停发"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {batches.error && <p className={styles.note}>{batches.error}</p>}
+
       <div className={styles.row}>
         <input
           type="text"
-          placeholder="批次名（如 2026-vibe-58）"
+          placeholder="批次名（如 linkgen-50-1221-a）"
           value={batch}
           onChange={(e) => setBatch(e.target.value)}
         />
@@ -2548,9 +2626,10 @@ function TokendanceCodes() {
           type="number"
           min={1}
           value={face}
-          onChange={(e) => setFace(Number(e.target.value) || 58)}
+          placeholder="50"
+          onChange={(e) => setFace(e.target.value === "" ? "" : Number(e.target.value))}
           style={{ width: 100 }}
-          aria-label="面额（元）"
+          aria-label="面额（元，必填）"
         />
         <span className={styles.note}>元 / 枚</span>
       </div>

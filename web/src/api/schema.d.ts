@@ -1511,6 +1511,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/{eventId}/admin/tokendance/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 兑换码批次：每批总量、余量、是否停发 */
+        get: operations["get_batches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{eventId}/admin/tokendance/batches/{batch}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 停发 / 恢复一个兑换码批次 */
+        patch: operations["patch_patch_batch"];
+        trace?: never;
+    };
     "/api/v1/events/{eventId}/admin/tokendance/codes.csv": {
         parameters: {
             query?: never;
@@ -2410,6 +2444,12 @@ export interface components {
         /** Envelope[TokendanceAuthOut] */
         Envelope_TokendanceAuthOut_: {
             data: components["schemas"]["TokendanceAuthOut"];
+            /** Requestid */
+            requestId?: string;
+        };
+        /** Envelope[TokendanceBatchPage] */
+        Envelope_TokendanceBatchPage_: {
+            data: components["schemas"]["TokendanceBatchPage"];
             /** Requestid */
             requestId?: string;
         };
@@ -3621,6 +3661,36 @@ export interface components {
              */
             mode: "callback" | "headless";
         };
+        /** TokendanceBatchPage */
+        TokendanceBatchPage: {
+            /** Items */
+            items: components["schemas"]["TokendanceBatchRow"][];
+            /**
+             * Closed
+             * @default []
+             */
+            closed: string[];
+        };
+        /** TokendanceBatchPatch */
+        TokendanceBatchPatch: {
+            /** Status */
+            status: string;
+        };
+        /** TokendanceBatchRow */
+        TokendanceBatchRow: {
+            /** Batch */
+            batch: string;
+            /** Facevaluemin */
+            faceValueMin: number;
+            /** Facevaluemax */
+            faceValueMax: number;
+            /** Total */
+            total: number;
+            /** Unused */
+            unused: number;
+            /** Closed */
+            closed: boolean;
+        };
         /** TokendanceBindIn */
         TokendanceBindIn: {
             /** Code */
@@ -3738,11 +3808,8 @@ export interface components {
              * @default default
              */
             batch: string;
-            /**
-             * Facevalue
-             * @default 58
-             */
-            faceValue: number;
+            /** Facevalue */
+            faceValue?: number | null;
         };
         /** TokendanceImportResult */
         TokendanceImportResult: {
@@ -12727,6 +12794,187 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_TokendanceImportResult_"];
+                };
+            };
+            /** @description 参数或业务规则不通过 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 未登录或登录态失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 状态冲突（重复投票、锁仓、已收盘等） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 参数结构不合法（已统一包装，不使用默认 422） */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 操作过于频繁，按 Retry-After 退避 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_batches: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Device-Id"?: string | null;
+            };
+            path: {
+                /** @description 活动 id，vibe-2026 */
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TokendanceBatchPage_"];
+                };
+            };
+            /** @description 参数或业务规则不通过 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 未登录或登录态失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 状态冲突（重复投票、锁仓、已收盘等） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 参数结构不合法（已统一包装，不使用默认 422） */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 操作过于频繁，按 Retry-After 退避 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    patch_patch_batch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Device-Id"?: string | null;
+            };
+            path: {
+                batch: string;
+                /** @description 活动 id，vibe-2026 */
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokendanceBatchPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TokendanceBatchPage_"];
                 };
             };
             /** @description 参数或业务规则不通过 */

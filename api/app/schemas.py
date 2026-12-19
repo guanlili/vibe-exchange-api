@@ -1076,7 +1076,27 @@ class TokendanceImportIn(BaseModel):
 
     text: str = Field(min_length=1, max_length=200_000)
     batch: str = Field(default="default", max_length=64)
-    faceValue: int = Field(default=58, ge=1, le=100_000)
+    # 必填与否由文本决定：行内自带面额时可留空。老默认值 58 遇到过「码其实只有 ¥1」的事故，
+    # 所以不再猜，缺面额直接报错。
+    faceValue: int | None = Field(default=None, ge=1, le=100_000)
+
+
+class TokendanceBatchRow(BaseModel):
+    batch: str
+    faceValueMin: int
+    faceValueMax: int
+    total: int
+    unused: int
+    closed: bool
+
+
+class TokendanceBatchPage(BaseModel):
+    items: list[TokendanceBatchRow]
+    closed: list[str] = []
+
+
+class TokendanceBatchPatch(BaseModel):
+    status: str = Field(pattern="^(open|closed)$")
 
 
 class TokendanceImportResult(BaseModel):

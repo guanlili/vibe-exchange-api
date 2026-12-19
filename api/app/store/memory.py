@@ -1054,6 +1054,7 @@ class Store:
         *,
         batch: str | None = None,
         face_value: int | None = None,
+        exclude_batches: list[str] | None = None,
     ) -> RedemptionCodeRecord | None:
         stamp = iso(now())
         for code in sorted(self.td_codes, key=lambda key: self.td_codes[key].createdAt):
@@ -1064,6 +1065,8 @@ class Store:
                 continue
             if face_value and record.faceValue != face_value:
                 continue
+            if exclude_batches and record.batch in exclude_batches:
+                continue
             record.status = "claimed"
             record.accountId = account_id
             record.claimedAt = stamp
@@ -1072,6 +1075,25 @@ class Store:
 
     def redemption_code(self, code: str) -> RedemptionCodeRecord | None:
         return self.td_codes.get(code)
+
+    def code_batches(self) -> list[dict[str, object]]:
+        grouped: dict[str, list[RedemptionCodeRecord]] = {}
+        for record in self.td_codes.values():
+            grouped.setdefault(record.batch, []).append(record)
+        rows: list[dict[str, object]] = []
+        for batch in sorted(grouped):
+            records = grouped[batch]
+            faces = [record.faceValue for record in records]
+            rows.append(
+                {
+                    "batch": batch,
+                    "faceValueMin": min(faces),
+                    "faceValueMax": max(faces),
+                    "total": len(records),
+                    "unused": sum(1 for record in records if record.status == "unused"),
+                }
+            )
+        return rows
 
     def mark_redemption_code(
         self,

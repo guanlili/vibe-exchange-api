@@ -25,7 +25,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import RedirectResponse
 
 from app.deps import API_PREFIX, ERROR_RESPONSES, AccountDep, current_identity, require_event
-from app.domain import linkcheck
+from app.domain import codebatches, linkcheck
 from app.domain import tokendance as td
 from app.domain.clock import iso, now
 from app.errors import ApiError, conflict, forbidden, invalid
@@ -490,8 +490,16 @@ def claim(account: AccountDep) -> Envelope[TokendanceClaimResult]:
         raise conflict("上一次领取还在处理中，请稍后刷新", "TOKENDANCE_PENDING")
 
     key, record = _plain_key(account.accountId)
-    code = store.claim_redemption_code(account.accountId)
+    # 运营停发的批次不进候选：某批码出问题或已在别的渠道发过，后台一键停，不用改库
+    paused = sorted(codebatches.closed())
+    code = store.claim_redemption_code(
+        account.accountId, exclude_batches=paused or None
+    )
     if code is None:
+        if paused:
+            raise conflict(
+                "当前批次已暂停发放，请联系运营补一枚", "TOKENDANCE_NO_CODE"
+            )
         raise conflict("这一批已经发完，请联系运营补码", "TOKENDANCE_NO_CODE")
 
     try:

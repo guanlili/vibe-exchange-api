@@ -283,3 +283,64 @@ def test_key_view_exposes_quota(client, monkeypatch) -> None:
     assert key_view["quotaLimit"] == 50.0
     assert key_view["quotaPeriod"] == "month"
     assert key_view["effectiveRpm"] == 500
+
+
+def test_import_requires_face_value_when_lines_lack_it(client) -> None:
+    """面额两头都没有就报错。老默认值 58 在「码实际只有 ¥1」时害过人，不能再猜。"""
+    body = {"text": "NOVAL-1\nNOVAL-2,50", "batch": "bx"}
+    result = client.post(f"{API}/admin/tokendance/codes/import", headers=ADMIN, json=body)
+    assert result.status_code == 400, result.text
+    assert "面额" in result.json()["error"]["message"]
+    assert store.redemption_code("NOVAL-1") is None
+
+    # 行内自带面额时可以省统一面额
+    ok = client.post(
+        f"{API}/admin/tokendance/codes/import",
+        headers=ADMIN,
+        json={"text": "NOVAL-3,50", "batch": "bx"},
+    )
+    assert ok.status_code == 200, ok.text
+    record = store.redemption_code("NOVAL-3")
+    assert record is not None and record.faceValue == 50
+
+
+def test_batches_aggregate_and_stop(client) -> None:
+    store.import_redemption_codes([("BATCH-A1", 50, "ba"), ("BATCH-A2", 50, "ba")])
+    store.import_redemption_codes([("BATCH-B1", 100, "bb")])
+
+    page = client.get(f"{API}/admin/tokendance/batches", headers=ADMIN)
+    assert page.status_code == 200, page.text
+    rows = {row["batch"]: row for row in page.json()["data"]["items"]}
+    assert rows["ba"]["total"] == 2 and rows["ba"]["unused"] == 2
+    assert rows["ba"]["faceValueMin"] == 50 and rows["bb"]["faceValueMax"] == 100
+    assert rows["ba"]["closed"] is False
+
+    paused = client.patch(
+        f"{API}/admin/tokendance/batches/ba", headers=ADMIN, json={"status": "closed"}
+    )
+    assert paused.status_code == 200, paused.text
+    assert "ba" in paused.json()["data"]["closed"]
+    assert {row["batch"]: row for row in paused.json()["data"]["items"]}["ba"]["closed"] is True
+
+    unknown = client.patch(
+        f"{API}/admin/tokendance/batches/nope", headers=ADMIN, json={"status": "closed"}
+    )
+    assert unknown.status_code == 404
+
+
+def test_stopped_batch_is_not_claimed(client, monkeypatch) -> None:
+    """停发只拦「还没领走」的码：码不能被占位，恢复后照样能领。"""
+    _bind(client, "u-stop", monkeypatch)
+    monkeypatch.setattr(td, "redeem", lambda key, code: 50_000_000)
+    store.import_redemption_codes([("STOP-A1", 50, "sa")])
+
+    client.patch(f"{API}/admin/tokendance/batches/sa", headers=ADMIN, json={"status": "closed"})
+    blocked = client.post(f"{API}/tokendance/claim", headers=auth("u-stop"))
+    assert blocked.status_code == 409, blocked.text
+    assert "暂停" in blocked.json()["error"]["message"]
+    assert store.redemption_stats()["unused"] == 1  # 码还在池里，没被占
+
+    client.patch(f"{API}/admin/tokendance/batches/sa", headers=ADMIN, json={"status": "open"})
+    ok = client.post(f"{API}/tokendance/claim", headers=auth("u-stop"))
+    assert ok.status_code == 200, ok.text
+    assert store.redemption_stats()["redeemed"] == 1

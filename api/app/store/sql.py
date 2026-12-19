@@ -17,7 +17,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import case, delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app.config import beijing_day, event_config
@@ -2140,11 +2140,14 @@ class SqlStore:
         *,
         batch: str | None = None,
         face_value: int | None = None,
+        exclude_batches: list[str] | None = None,
     ) -> RedemptionCodeRecord | None:
         """取一枚未用的码并原子置为 claimed。
 
         并发下靠 `UPDATE ... WHERE status='unused'` 的 rowcount 判定谁抢到；
         抢不到就重选一枚，最多四轮（活动规模下几乎不会走到第二轮）。
+
+        `exclude_batches` 是运营停发的批次，候选里直接排除——停发只拦「还没领走」的码。
         """
         stamp = _now()
         for _ in range(4):
@@ -2156,6 +2159,8 @@ class SqlStore:
                     query = query.where(RedemptionCodeRow.batch == batch)
                 if face_value:
                     query = query.where(RedemptionCodeRow.face_value == face_value)
+                if exclude_batches:
+                    query = query.where(RedemptionCodeRow.batch.notin_(exclude_batches))
                 code = s.scalars(query.order_by(RedemptionCodeRow.created_at).limit(1)).first()
                 if not code:
                     return None
@@ -2176,6 +2181,40 @@ class SqlStore:
         with db_session() as s:
             row = s.get(RedemptionCodeRow, code)
             return None if row is None else self._code(row)
+
+    def code_batches(self) -> list[dict[str, object]]:
+        """按批次聚合码池：总量、余量、已发、面额区间。
+
+        后台「批次」页用。没有单独的批次表——批次本身就是码上的一个字段，
+        聚合出来即可，少一张表就少一处不一致。
+        """
+        with db_session() as s:
+            rows = s.execute(
+                select(
+                    RedemptionCodeRow.batch,
+                    func.min(RedemptionCodeRow.face_value),
+                    func.max(RedemptionCodeRow.face_value),
+                    func.count(),
+                    func.coalesce(
+                        func.sum(
+                            case((RedemptionCodeRow.status == "unused", 1), else_=0)
+                        ),
+                        0,
+                    ),
+                )
+                .group_by(RedemptionCodeRow.batch)
+                .order_by(RedemptionCodeRow.batch)
+            ).all()
+        return [
+            {
+                "batch": batch,
+                "faceValueMin": face_min,
+                "faceValueMax": face_max,
+                "total": total,
+                "unused": unused,
+            }
+            for batch, face_min, face_max, total, unused in rows
+        ]
 
     def mark_redemption_code(
         self,
