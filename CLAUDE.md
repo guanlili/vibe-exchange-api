@@ -12,3 +12,14 @@
 
 **issue 是唯一工作真相源**：字段与任何汇总均为派生视图。已知坑与扩展工具见 ~/gh-pm/SKILL.md。
 
+## 分支与 PR（2026-12-20 起）
+
+主线 `main` 一律走 PR，不直接 push。这条是自己给自己的纪律，不依赖 GitHub 保护规则。
+
+- 分支名 `feat/<短名>` / `fix/<短名>`，一条分支只做一件事，做完就删
+- PR 标题带 issue 号：`fix: 观猹 ¥58 放开到全体注册用户 (#13)`，正文写"改了什么/为什么/怎么验"
+- 合并前必须全绿：`cd api && pytest`、`cd web && npm run check && npm run build`
+- 动了 API schema 必须重生成契约（`api/scripts/export_openapi.py` → `cd web && npm run contract`），契约随 PR 一起进
+- 合并用 squash，合并后删源分支；`main` 任何时候都保持"可以直接部署"的状态
+- 部署仍是手动手续（rsync → `compose build` → `run --rm prestart` → `up -d`），合并后单独执行，不和 PR 混在一起
+

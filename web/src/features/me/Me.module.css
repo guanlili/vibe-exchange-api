@@ -73,6 +73,23 @@
   color: var(--dim);
   font-size: 13px;
 }
+/* 观猹卡片里 Key 是长串，38px 会溢出，单独收小 */
+.stats b {
+  display: block;
+  font: 700 20px/1.5 var(--num);
+  color: var(--gold);
+  word-break: break-all;
+}
+.warn {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 69, 69, 0.45);
+  background: rgba(214, 69, 69, 0.12);
+  color: #f0b0b0;
+  font-size: 14px;
+  line-height: 1.7;
+}
 .hint {
   color: var(--dim);
   font-size: 14px;

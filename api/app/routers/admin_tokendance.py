@@ -18,10 +18,11 @@ from fastapi.responses import StreamingResponse
 
 from app.deps import API_PREFIX, ERROR_RESPONSES, AdminDep, require_event
 from app.domain import tokendance as td
+from app.errors import ApiError
 from app.domain.clock import iso, now
 from app.models import AuditRecord
 from app.routers.admin import _collect_users
-from app.routers.tokendance import USAGE_WINDOW, _aggregate, _usage_window
+from app.routers.tokendance import USAGE_WINDOW, _refresh_usage
 from app.schemas import (
     Envelope,
     TokendanceCodePage,
@@ -81,27 +82,10 @@ def _refresh_one(account_id: str) -> bool:
         credits_used=snapshot["creditsUsed"],
         checked_at=stamp,
     )
-    rows = td.usage(key, limit=500, window=_usage_window())
-    calls, cost, models, app_urls, last = _aggregate(rows)
-    store.put_tokendance_usage(
-        _usage_record(account_id, calls, cost, models, app_urls, last, stamp)
-    )
+    # 用量走同一个刷新函数：401 时它会把本地绑定标 invalid，
+    # 后台和前端就不会再显示一个"看起来正常"的失效 Key。
+    _refresh_usage(account_id, key, force=True)
     return True
-
-
-def _usage_record(account_id, calls, cost, models, app_urls, last, stamp):
-    from app.models import TokendanceUsageRecord
-
-    return TokendanceUsageRecord(
-        accountId=account_id,
-        windowKey=USAGE_WINDOW,
-        calls=calls,
-        cost=cost,
-        models=models,
-        appUrls=app_urls,
-        lastCallAt=last,
-        refreshedAt=stamp,
-    )
 
 
 @router.get(
@@ -182,7 +166,7 @@ def refresh(admin: AdminDep, payload: TokendanceRefreshIn) -> Envelope[Tokendanc
         try:
             if _refresh_one(account_id):
                 refreshed += 1
-        except (td.TokendanceError, ValueError):
+        except (td.TokendanceError, ApiError, ValueError):
             failed += 1
     stamp = iso(now())
     _audit(

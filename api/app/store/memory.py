@@ -1017,6 +1017,13 @@ class Store:
         record.status = "active" if status == "active" else "invalid"
         record.updatedAt = checked_at
 
+    def mark_tokendance_invalid(self, account_id: str, *, at: str) -> None:
+        record = self.td_keys.get(account_id)
+        if record is None:
+            return
+        record.status = "invalid"
+        record.updatedAt = at
+
     def drop_tokendance_key(self, account_id: str) -> None:
         self.td_keys.pop(account_id, None)
 

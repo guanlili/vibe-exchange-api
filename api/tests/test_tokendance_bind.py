@@ -104,7 +104,9 @@ def test_bind_hides_key_and_exposes_user_id(client, patched) -> None:
     assert status["key"]["userId"] == USER
     assert status["key"]["balance"] == 110.54
     assert status["usage"]["calls"] == 1
-    assert status["claim"]["reason"] == "not_track"
+    # 12-20 口径：绑了 Key 就能领，不需要作品，因此 eligible 直接为真、没有 reason
+    assert status["claim"]["eligible"] is True
+    assert status["claim"]["reason"] is None
 
 
 def test_same_tokendance_user_cannot_bind_two_accounts(client, patched) -> None:
@@ -115,13 +117,22 @@ def test_same_tokendance_user_cannot_bind_two_accounts(client, patched) -> None:
     assert store.tokendance_key("u-b") is None
 
 
-def test_claim_requires_track_work(client, patched) -> None:
-    _bind(client, "u-a")
+def test_claim_needs_key_not_track_work(client, patched) -> None:
+    """12-20 起：领 ¥58 不再要求提交作品，只要绑了 Key（观众也领）。
+
+    反过来没 Key 也不能领 —— 钱要兑进他自己的观猹账户，这是物理前提。
+    """
+    patched.setattr(td, "redeem", lambda key, code: 58_000_000)
     store.import_redemption_codes([("CODE-1", 58, "b1")])
     denied = client.post(f"{API}/tokendance/claim", headers=auth("u-a"))
     assert denied.status_code == 403
-    # 码没被占走
+    assert denied.json()["error"]["message"].count("绑定")
     assert store.redemption_stats()["unused"] == 1
+
+    _bind(client, "u-a")
+    allowed = client.post(f"{API}/tokendance/claim", headers=auth("u-a"))
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["data"]["credits"] == 58
 
 
 def test_claim_no_code_left(client, patched) -> None:
@@ -186,3 +197,24 @@ def test_unbind_clears_binding(client, patched) -> None:
     _bind(client, "u-a")
     assert client.delete(f"{API}/tokendance/key", headers=auth("u-a")).status_code == 200
     assert store.tokendance_key("u-a") is None
+
+
+def test_key_401_marks_binding_invalid(client, patched) -> None:
+    """用户在观猹控制台删了 Key：我们必须跟着失效，而不是继续显示"已绑定"。"""
+    _bind(client, "u-a")
+    admin = auth("admin")
+
+    def boom(_key: str, **_kwargs):
+        raise td.TokendanceError("unauthorized", "key 无效", status=401)
+
+    patched.setattr(td, "usage", boom)
+    refreshed = client.post(
+        f"{API}/admin/tokendance/refresh", headers=admin, json={"accountId": "u-a"}
+    )
+    assert refreshed.status_code == 200, refreshed.text
+    assert refreshed.json()["data"]["failed"] == 1
+    assert store.tokendance_key("u-a").status == "invalid"
+
+    page = client.get(f"{API}/tokendance/status", headers=auth("u-a")).json()["data"]
+    assert page["key"]["status"] == "invalid"
+    assert page["claim"]["eligible"] is False

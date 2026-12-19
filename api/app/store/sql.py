@@ -2057,6 +2057,19 @@ class SqlStore:
             row.status = status
             row.updated_at = checked_at
 
+    def mark_tokendance_invalid(self, account_id: str, *, at: str) -> None:
+        """Key 失效（官方 401/403）：只改状态，余额保留最后一次快照。
+
+        为什么不删行：删了用户就看不到自己绑过哪把 Key，也无法"点一下重新授权"；
+        保留 invalid 状态，前端能明确提示，后台也能筛出这批人。
+        """
+        with db_session() as s:
+            row = s.get(TokendanceKeyRow, account_id)
+            if row is None:
+                return
+            row.status = "invalid"
+            row.updated_at = at
+
     def drop_tokendance_key(self, account_id: str) -> None:
         with db_session() as s:
             row = s.get(TokendanceKeyRow, account_id)

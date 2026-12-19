@@ -11,6 +11,9 @@ import { useAuth, signIn } from "../../components/auth";
 import { useNavigation } from "../../components/navigation";
 import styles from "./Me.module.css";
 
+/** 观猹授权 state 的本地暂存键：移动端只能同标签跳转，回来要靠它接上。 */
+const TD_STATE_KEY = "vibe:tokendance:state";
+
 /** 我的：票、投出去的钱、分享领票、邀请码。活动里用户真正会回来刷的就是这一页。 */
 export function MePage() {
   const { signedIn, nickname } = useAuth();
@@ -71,25 +74,43 @@ export function MePage() {
   const [tdState, setTdState] = useState("");
   const [tdNote, setTdNote] = useState("");
   const [tdClaim, setTdClaim] = useState("");
+  // 移动端浏览器会把「异步回调里 window.open」当弹窗直接拦掉，一条也不开。
+  // 所以统一在本标签跳转：state 先落 sessionStorage，跳回来重载还能接上。
   const authorize = useMutation({
     mutationFn: () => api.tokendanceAuthorize("auto"),
     onSuccess: (data) => {
       setTdState(data.state);
-      if (data.mode === "callback") {
-        window.location.href = data.authUrl;
-        return;
+      try {
+        sessionStorage.setItem(TD_STATE_KEY, data.state);
+      } catch {
+        // 隐私模式下 sessionStorage 可能不可写，退回内存态（同页不重载也能用）
       }
-      // 没有 HTTPS 回调时走 headless：新标签打开授权页，让用户把 Key 粘回来
-      window.open(data.authUrl, "_blank", "noopener,noreferrer");
-      setTdNote("已在新标签打开观猹授权页。授权完成后，把页面上给你的 Key 整段粘贴到下面。");
+      window.location.assign(data.authUrl);
     },
     onError: (e: Error) => setTdNote(e.message),
   });
+
+  useEffect(() => {
+    let saved: string | null = null;
+    try {
+      saved = sessionStorage.getItem(TD_STATE_KEY);
+    } catch {
+      saved = null;
+    }
+    if (!saved) return;
+    setTdState(saved);
+    setTdNote("授权页已经打开过。把你从观猹拿到的那把 Key（sk-…）整段粘贴到下面，点绑定即可。");
+  }, []);
   const bind = useMutation({
     mutationFn: () => api.tokendanceBind({ code: tdCode.trim(), state: tdState || undefined }),
     onSuccess: () => {
       setTdCode("");
       setTdState("");
+      try {
+        sessionStorage.removeItem(TD_STATE_KEY);
+      } catch {
+        // 忽略：清不掉也只是多留一个已作废的 state
+      }
       setTdNote("绑定成功。这把 Key 只存在服务器加密库里，页面以后只显示后四位。");
       void cache.invalidateQueries({ queryKey: ["tokendance"] });
     },
@@ -316,8 +337,14 @@ export function MePage() {
               <p className={styles.hint}>读取中…</p>
             ) : !tdStatus.data?.enabled ? (
               <p className={styles.hint}>观猹通道暂未开启，稍后再来。</p>
-            ) : !tdStatus.data.key.bound ? (
+            ) : !tdStatus.data.key.bound || tdStatus.data.key.status === "invalid" ? (
               <>
+                {tdStatus.data.key.status === "invalid" && (
+                  <p className={styles.warn}>
+                    这把 Key 已经失效（可能在观猹控制台被删除或停用了），所以余额和消耗都查不到，
+                    ¥58 也兑不进去。请重新授权一把新的 Key。
+                  </p>
+                )}
                 <p className={styles.hint}>
                   观猹没有统一登录，所以这里是「授权一把 Key」：去观猹授权一次，
                   我们拿到一把只属于你的 Key，之后就能查到你自己的余额与消耗，也能把奖品（¥58）兑进你账户。
@@ -355,6 +382,7 @@ export function MePage() {
               </>
             ) : (
               <>
+                <div className={styles.stats}>
                 <div>
                   <label>Key</label>
                   <b>{tdStatus.data.key.keyMasked}</b>
@@ -394,6 +422,7 @@ export function MePage() {
                 {tdStatus.data.usage.lastCallAt && (
                   <p className={styles.hint}>最后调用：{tdStatus.data.usage.lastCallAt}</p>
                 )}
+                </div>
                 <div className={styles.actions}>
                   <button
                     className="btn alt"
@@ -406,7 +435,9 @@ export function MePage() {
                         ? "领取观猹赛道 ¥58"
                         : tdStatus.data.claim.reason === "already_redeemed"
                           ? "已经领过了"
-                          : "提交观猹赛道作品后可领"}
+                          : tdStatus.data.claim.reason === "no_key"
+                            ? "先绑定观猹 Key"
+                            : "暂不可领"}
                   </button>
                   <button
                     className="btn alt"

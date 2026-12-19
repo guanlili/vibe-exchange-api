@@ -241,6 +241,10 @@ def _refresh_usage(account_id: str, key: str, *, force: bool = False) -> Tokenda
     try:
         rows = td.usage(key, limit=500, window=_usage_window())
     except td.TokendanceError as exc:
+        if exc.kind in {"unauthorized", "forbidden"}:
+            # 用户在观猹控制台删了/停用了这把 Key：本地必须跟着失效，
+            # 否则页面一直显示"已绑定"，用户以为一切正常，直到领钱失败。
+            store.mark_tokendance_invalid(account_id, at=iso(now()))
         if cached is not None and exc.kind in {"rate_limited", "unavailable"}:
             return cached
         raise _as_error(exc) from exc
@@ -308,15 +312,20 @@ def _key_view(record: TokendanceKeyRecord | None) -> TokendanceKeyView:
     return view
 
 
-def _has_track_work(account_id: str) -> bool:
-    return any(
-        work.tokendanceTrack and work.authorId == account_id for work in store.list_works()
-    )
+def _has_live_key(account_id: str) -> bool:
+    """能不能领 ¥58，只看有没有一把能用的观猹 Key。
+
+    12-20 口径变更：不再要求提交观猹赛道作品，注册 + 绑定 Key 就能领（观众也领）。
+    钱是兑进用户自己的观猹账户，所以必须有一把有效 Key —— 这是物理前提，不是资格限制。
+    """
+    record = store.tokendance_key(account_id)
+    return record is not None and record.status == "active"
 
 
 def _claim_state(account_id: str) -> TokendanceClaimState:
-    if not _has_track_work(account_id):
-        return TokendanceClaimState(eligible=False, reason="not_track")
+    if not _has_live_key(account_id):
+        # 没绑 Key 就没法代兑（钱要进他自己的观猹账户），提示去绑定而不是去投稿
+        return TokendanceClaimState(eligible=False, reason="no_key")
     record = store.code_of_account(account_id)
     if record is None:
         return TokendanceClaimState(eligible=True)
@@ -365,6 +374,8 @@ def status(account: AccountDep) -> Envelope[TokendanceStatus]:
                 usage = _refresh_usage(account.accountId, key)
             except ApiError:
                 usage = store.tokendance_usage(account.accountId, USAGE_WINDOW)
+                # 刷新可能把 Key 标成了 invalid，重读一次让页面拿到最新状态
+                record = store.tokendance_key(account.accountId) or record
     return Envelope(
         data=TokendanceStatus(
             enabled=True,
@@ -454,8 +465,8 @@ def callback(
 )
 def claim(account: AccountDep) -> Envelope[TokendanceClaimResult]:
     _guard_enabled()
-    if not _has_track_work(account.accountId):
-        raise forbidden("先提交一件观猹赛道作品，再来领这笔额度")
+    if not _has_live_key(account.accountId):
+        raise forbidden("先在个人中心绑定你的观猹 Key，再来领这笔额度")
     existing = store.code_of_account(account.accountId)
     if existing is not None and existing.status == "redeemed":
         raise conflict("已经领过了", "TOKENDANCE_ALREADY_CLAIMED")
