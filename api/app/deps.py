@@ -111,6 +111,25 @@ def current_account(
     return identity[0]
 
 
+def optional_identity(
+    ctx: CtxDep,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)] = None,
+) -> tuple[AccountRecord | None, bool]:
+    """可选登录：没带令牌或令牌失效都当匿名，不抛 401。
+
+    给「公开接口但要按身份多给一点」的场景用（作品详情：listed 谁都能看，
+    待审/驳回只给作者本人和运营）。令牌坏掉按匿名处理，别让一个过期 token
+    把本来能看的公开内容也挡了。
+    """
+    token = credentials.credentials.strip() if credentials else ""
+    if not token:
+        return None, False
+    try:
+        return _resolve(token, ctx)
+    except ApiError:
+        return None, False
+
+
 def admin_account(
     identity: Annotated[tuple[AccountRecord, bool], Depends(current_identity)],
 ) -> AccountRecord:
@@ -124,6 +143,19 @@ def idempotency_key(
     value: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> str | None:
     return value.strip() if value and value.strip() else None
+
+
+def scoped_idempotency_key(account_id: str, key: str | None) -> str | None:
+    """把幂等键收敛到账号作用域。
+
+    早先 `event_idempotency` 的主键就是客户端传来的裸 key，跨用户共享：
+    A 用某个 key 投了 w-001，B 用同一个 key 投 w-002，会直接命中 A 的缓存结果——
+    既把 A 的余额与持仓回给 B，又让 B 这一票静默落空（钱没扣、票没记）。
+    现在拼上账号再哈希，不同账号的同名 key 互不影响，同一账号的重试照样幂等。
+    """
+    if not key:
+        return None
+    return hashlib.sha256(f"{account_id}:{key}".encode()).hexdigest()[:48]
 
 
 class AdminActor(BaseModel):

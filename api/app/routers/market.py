@@ -79,10 +79,10 @@ def get_rankings(board: BoardName = "main") -> Envelope[Rankings]:
         )
 
     def build() -> Rankings:
+        # 两个批量聚合代替逐条查询：作品数/账号数都涨，查询数不跟着涨
+        votes_map = store.votes_by_work()
         works = [
-            (work, store.votes_for(work.workId))
-            for work in store.list_works()
-            if work.status == "listed"
+            (work, votes_map.get(work.workId, 0)) for work in store.list_works(status="listed")
         ]
         ranked = sorted(
             ((work, votes) for work, votes in works if votes > 0),
@@ -118,14 +118,15 @@ def get_rankings(board: BoardName = "main") -> Envelope[Rankings]:
             )
         ][:10]
 
+        holdings_map = store.distinct_holdings_map()
         investors = [
             InvestorRow(
                 rank=0,
                 nickname=account.nickname,
                 avatarUrl=account.avatarUrl,
-                score=store.distinct_holdings(account.accountId),
+                score=holdings_map.get(account.accountId, 0),
                 accountId=account.accountId,
-                investedWorks=store.distinct_holdings(account.accountId),
+                investedWorks=holdings_map.get(account.accountId, 0),
                 balance=None,
             )
             for account in store.list_accounts()

@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from app.deps import API_PREFIX, ERROR_RESPONSES, AccountDep, IdempotencyDep, require_event
+from app.deps import (
+    API_PREFIX,
+    ERROR_RESPONSES,
+    AccountDep,
+    IdempotencyDep,
+    require_event,
+    scoped_idempotency_key,
+)
 from app.domain.moderation import assert_clean
 from app.domain.rules import assert_comment
 from app.errors import forbidden, not_found
@@ -34,6 +41,7 @@ def create_review(
         raise forbidden("账号因异常投票被暂停，请联系活动运营")
     if store.get_work(workId) is None:
         raise not_found("作品不存在")
+    key = scoped_idempotency_key(account.accountId, key)
     comment = payload.comment.strip()
     assert_comment(comment)
     assert_clean(comment, "评语")

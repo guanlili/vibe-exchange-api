@@ -82,7 +82,13 @@ def test_public_work_exposes_track_but_not_app_url(client) -> None:
     assert created.status_code == 200, created.text
     work_id = created.json()["data"]["workId"]
 
-    public = client.get(f"{API}/works/{work_id}").json()["data"]
+    # 待审作品不再对匿名/他人公开：拿到 id 也读不到内容
+    assert client.get(f"{API}/works/{work_id}").status_code == 404
+    assert (
+        client.get(f"{API}/works/{work_id}", headers=auth("u-td-other")).status_code == 404
+    )
+
+    public = client.get(f"{API}/works/{work_id}", headers=auth("u-td-4")).json()["data"]
     assert public["tokendanceTrack"] is True
     assert public["modelSlug"] == "deepseek-v3.2"
     assert "appUrl" not in public  # 归因地址只给后台看，不对外

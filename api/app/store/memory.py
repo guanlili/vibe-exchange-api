@@ -638,6 +638,20 @@ class Store:
             if inv.workId == work_id and inv.status == "valid"
         )
 
+    def votes_by_work(self) -> dict[str, int]:
+        totals: dict[str, int] = {}
+        for inv in self.investments:
+            if inv.status == "valid":
+                totals[inv.workId] = totals.get(inv.workId, 0) + inv.amount
+        return totals
+
+    def distinct_holdings_map(self) -> dict[str, int]:
+        totals: dict[str, int] = {}
+        for (owner, _work), amount in self.holdings.items():
+            if amount > 0:
+                totals[owner] = totals.get(owner, 0) + 1
+        return totals
+
     # —— 写入 ——
 
     def add_investment(

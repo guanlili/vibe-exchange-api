@@ -9,7 +9,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.config import event_config
-from app.deps import API_PREFIX, ERROR_RESPONSES, AccountDep, IdempotencyDep, require_event
+from app.deps import (
+    API_PREFIX,
+    ERROR_RESPONSES,
+    AccountDep,
+    IdempotencyDep,
+    require_event,
+    scoped_idempotency_key,
+)
 from app.domain import autofuse
 from app.domain.rules import (
     InvestContext,
@@ -82,7 +89,9 @@ def invest(
     if account.status == "frozen":
         raise forbidden("账号因异常投票被暂停投票，请联系活动运营")
 
-    # 幂等重放优先于业务校验：网络重试不该被「已投过」挡回去
+    # 幂等重放优先于业务校验：网络重试不该被「已投过」挡回去。
+    # key 必须按账号收敛，否则别人的同名 key 会把这一票吞掉。
+    key = scoped_idempotency_key(account.accountId, key)
     cached = store.idem_get(key) if key else None
     if isinstance(cached, InvestResult):
         return Envelope(data=cached)
@@ -247,6 +256,7 @@ def reallocate(
     limiter.hit("reallocate", account_id=account.accountId, ip_hash=ctx.ipHash)
     if account.status == "frozen":
         raise forbidden("账号因异常投票被暂停投票，请联系活动运营")
+    key = scoped_idempotency_key(account.accountId, key)
     cached = store.idem_get(key) if key else None
     if isinstance(cached, Wallet):
         return Envelope(data=cached)

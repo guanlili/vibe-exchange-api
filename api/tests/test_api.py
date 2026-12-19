@@ -247,16 +247,27 @@ def test_create_work_rejects_non_http_demo_url(client) -> None:
 
 def test_upload_returns_media_url(client) -> None:
     payload = base64.b64encode(PNG_BYTES).decode()
-    response = client.post(f"{API}/uploads", json={"data": payload, "type": "image"})
+    response = client.post(
+        f"{API}/uploads", headers=auth("u-api-1"), json={"data": payload, "type": "image"}
+    )
     assert response.status_code == 200, response.text
     url = response.json()["data"]["url"]
     assert url.startswith("/media/") and url.endswith(".png")
     assert client.get(url).status_code == 200
 
 
+def test_upload_requires_login(client) -> None:
+    """匿名上传曾经是 200：等于对外开了个挂我们域名的免费图床。"""
+    payload = base64.b64encode(PNG_BYTES).decode()
+    response = client.post(f"{API}/uploads", json={"data": payload, "type": "image"})
+    assert response.status_code == 401
+
+
 def test_upload_rejects_wrong_signature(client) -> None:
     payload = base64.b64encode(b"not-an-image").decode()
-    response = client.post(f"{API}/uploads", json={"data": payload, "type": "image"})
+    response = client.post(
+        f"{API}/uploads", headers=auth("u-api-1"), json={"data": payload, "type": "image"}
+    )
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "UPLOAD_TYPE_NOT_ALLOWED"
 

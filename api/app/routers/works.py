@@ -9,7 +9,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.config import event_config
-from app.deps import API_PREFIX, ERROR_RESPONSES, AccountDep, IdempotencyDep, require_event
+from app.deps import (
+    API_PREFIX,
+    ERROR_RESPONSES,
+    AccountDep,
+    IdempotencyDep,
+    optional_identity,
+    require_event,
+    scoped_idempotency_key,
+)
 from app.domain.clock import iso, now
 from app.domain.rules import (
     assert_app_url,
@@ -18,7 +26,7 @@ from app.domain.rules import (
     assert_work_copy,
 )
 from app.errors import conflict, forbidden, invalid, not_found
-from app.models import WorkRecord
+from app.models import AccountRecord, WorkRecord
 from app.schemas import (
     CreateWorkResult,
     EditWorkRequest,
@@ -74,6 +82,24 @@ def _tokendance(
     return True, url, str(model_slug or "").strip()
 
 
+ViewerDep = Annotated[tuple[AccountRecord | None, bool], Depends(optional_identity)]
+
+
+def _ensure_visible(record, viewer: tuple[AccountRecord | None, bool]) -> None:
+    """未挂牌的作品只给作者本人和运营看。
+
+    早先详情接口完全不看状态：pending / rejected 的作品谁拿到 id 都能读，
+    等于审核还没过内容先公开了，被驳回的稿子也一直挂着。
+    统一回 404 而不是 403——403 等于告诉外面「这个 id 存在」。
+    """
+    if record.status == "listed":
+        return
+    account, is_admin = viewer
+    if is_admin or (account is not None and account.accountId == record.authorId):
+        return
+    raise not_found("作品不存在")
+
+
 @router.get("/works", response_model=Envelope[WorkPage], summary="挂牌大厅")
 def list_works(
     q: Annotated[str, Query(description="按标题或编号搜索")] = "",
@@ -114,6 +140,7 @@ def create_work(
     limiter.hit("work", account_id=account.accountId, ip_hash=ctx.ipHash)
     if account.status == "frozen":
         raise forbidden("账号因异常投票被暂停，请联系活动运营")
+    key = scoped_idempotency_key(account.accountId, key)
     cached = store.idem_get(key) if key else None
     if isinstance(cached, CreateWorkResult):
         return Envelope(data=cached)
@@ -229,10 +256,11 @@ def random_work(
 
 
 @router.get("/works/{workId}", response_model=Envelope[Work], summary="作品详情")
-def get_work(workId: str) -> Envelope[Work]:
+def get_work(workId: str, viewer: ViewerDep) -> Envelope[Work]:
     record = store.get_work(workId)
     if record is None:
         raise not_found("作品不存在")
+    _ensure_visible(record, viewer)
     return Envelope(data=public_work(record))
 
 
@@ -309,6 +337,7 @@ def work_report(workId: str, account: AccountDep) -> Envelope[WorkReport]:
     record = store.get_work(workId)
     if record is None:
         raise not_found("作品不存在")
+    _ensure_visible(record, (account, False))
     rows = [inv for inv in store.list_investments(work_id=workId) if inv.status == "valid"]
     return Envelope(
         data=WorkReport(

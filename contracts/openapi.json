@@ -2220,6 +2220,11 @@
         ],
         "summary": "作品详情",
         "operationId": "getWork",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "workId",
@@ -2240,6 +2245,22 @@
               "title": "Eventid"
             },
             "description": "活动 id，vibe-2026"
+          },
+          {
+            "name": "X-Device-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Device-Id"
+            }
           }
         ],
         "responses": {
@@ -13261,6 +13282,11 @@
         ],
         "summary": "上传封面或演示视频（base64）",
         "operationId": "uploadAsset",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "eventId",

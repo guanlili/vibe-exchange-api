@@ -1506,6 +1506,20 @@ class SqlStore:
                 or 0
             )
 
+    def distinct_holdings_map(self) -> dict[str, int]:
+        """一次 GROUP BY 拿到每个账号持有了几件作品。
+
+        投资人榜原本是「遍历全部账号，每人两次 distinct_holdings」——
+        几千用户就是上万次查询，而且这接口是公开的、随便刷。
+        """
+        with db_session() as s:
+            rows = s.execute(
+                select(HoldingRow.account_id, func.count())
+                .where(HoldingRow.amount > 0)
+                .group_by(HoldingRow.account_id)
+            ).all()
+        return {str(account_id): int(total or 0) for account_id, total in rows}
+
     def holding_map(self) -> dict[tuple[str, str], int]:
         with db_session() as s:
             rows = s.scalars(select(HoldingRow).where(HoldingRow.amount > 0)).all()
@@ -1594,6 +1608,20 @@ class SqlStore:
                 )
                 or 0
             )
+
+    def votes_by_work(self) -> dict[str, int]:
+        """一次 GROUP BY 拿到全部作品的票数。
+
+        榜单原本是「先拉全部作品，再逐件 votes_for」，作品数与查询数 1:1；
+        缓存 60 秒到期那一下会把 N+1 次查询同时打出来，开盘高峰正好撞上。
+        """
+        with db_session() as s:
+            rows = s.execute(
+                select(InvestmentRow.work_id, func.coalesce(func.sum(InvestmentRow.amount), 0))
+                .where(InvestmentRow.status == "valid")
+                .group_by(InvestmentRow.work_id)
+            ).all()
+        return {str(work_id): int(total or 0) for work_id, total in rows}
 
     # —— 投票 ——
 

@@ -6005,7 +6005,9 @@ export interface operations {
     getWork: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Device-Id"?: string | null;
+            };
             path: {
                 workId: string;
                 /** @description 活动 id，vibe-2026 */

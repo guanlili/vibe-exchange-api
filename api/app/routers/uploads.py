@@ -17,7 +17,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends
 
-from app.deps import API_PREFIX, ERROR_RESPONSES, require_event
+from app.deps import API_PREFIX, ERROR_RESPONSES, AccountDep, require_event
 from app.errors import ApiError, invalid
 from app.schemas import Envelope, UploadRequest, UploadResult
 from app.security.context import CtxDep
@@ -63,8 +63,12 @@ def _sniff(blob: bytes, kind: str) -> str:
 
 
 @router.post("/uploads", response_model=Envelope[UploadResult], summary="上传封面或演示视频（base64）")
-def upload_asset(payload: UploadRequest, ctx: CtxDep) -> Envelope[UploadResult]:
-    limiter.hit("upload", account_id=None, ip_hash=ctx.ipHash)
+def upload_asset(
+    payload: UploadRequest, account: AccountDep, ctx: CtxDep
+) -> Envelope[UploadResult]:
+    # 必须登录：早先只按 IP 限流，匿名就能往 /media 落 25MB 视频。
+    # 这台机器同时兼着活动站点，等于对外开了一个免费图床（还带我们的域名）。
+    limiter.hit("upload", account_id=account.accountId, ip_hash=ctx.ipHash)
     kind = payload.type if payload.type in {"image", "video"} else "image"
     raw = payload.data.strip()
     if raw.startswith("data:"):
