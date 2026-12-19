@@ -331,8 +331,9 @@ def test_batches_aggregate_and_stop(client) -> None:
 def test_stopped_batch_is_not_claimed(client, monkeypatch) -> None:
     """停发只拦「还没领走」的码：码不能被占位，恢复后照样能领。"""
     _bind(client, "u-stop", monkeypatch)
-    monkeypatch.setattr(td, "redeem", lambda key, code: 50_000_000)
-    store.import_redemption_codes([("STOP-A1", 50, "sa")])
+    monkeypatch.setattr(td, "redeem", lambda key, code: 58_000_000)
+    # 面额必须对得上本活动发放的 ¥58，否则会被面额过滤挡掉（见 test_claim_skips_wrong_face_value）
+    store.import_redemption_codes([("STOP-A1", 58, "sa")])
 
     client.patch(f"{API}/admin/tokendance/batches/sa", headers=ADMIN, json={"status": "closed"})
     blocked = client.post(f"{API}/tokendance/claim", headers=auth("u-stop"))

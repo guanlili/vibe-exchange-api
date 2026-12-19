@@ -297,3 +297,63 @@ def test_remote_recovery_action_reaches_client(client, patched) -> None:
     denied = client.post(f"{API}/tokendance/pay", headers=auth("u-a"), json={"amount": 10})
     assert denied.status_code == 409
     assert denied.json()["error"]["recovery"] == "contact_support"
+
+
+def test_claim_skips_wrong_face_value(client, patched) -> None:
+    """码池里混进 ¥1 的测试码，不能当成 ¥58 发出去。
+
+    本活动只发 ¥58；面额不符的码留在池里等人处理，不动它。
+    """
+    _bind(client, "u-a")
+    patched.setattr(td, "redeem", lambda key, code: 1_000_000)
+    store.import_redemption_codes([("CODE-CHEAP", 1, "test")])
+
+    blocked = client.post(f"{API}/tokendance/claim", headers=auth("u-a"))
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "TOKENDANCE_NO_CODE"
+    assert "58" in blocked.json()["error"]["message"]
+    # ¥1 那枚没被占走，还是闲置
+    assert store.redemption_stats()["unused"] == 1
+    assert store.code_of_account("u-a") is None
+
+
+def test_claim_picks_the_58_code_from_mixed_pool(client, patched) -> None:
+    _bind(client, "u-a")
+    seen: list[str] = []
+
+    def redeem(_key: str, code: str) -> int:
+        seen.append(code)
+        return 58_000_000
+
+    patched.setattr(td, "redeem", redeem)
+    store.import_redemption_codes([("CODE-CHEAP", 1, "test"), ("CODE-58", 58, "b1")])
+
+    ok = client.post(f"{API}/tokendance/claim", headers=auth("u-a"))
+    assert ok.status_code == 200, ok.text
+    assert seen == ["CODE-58"]
+    assert ok.json()["data"]["credits"] == 58.0
+
+
+def test_claim_backfills_user_id_and_blocks_second_identity(client, patched) -> None:
+    """绑定时探测不到 user_id 不等于可以钻空子：领钱前再探一次。
+
+    B 先占住观猹账号 USER；A 绑定时 usage 空、user_id 缺失；
+    A 领钱时探测到同一个 USER → 必须拒，且不能把码占走。
+    """
+    patched.setattr(td, "usage", _fake_usage)
+    assert _bind(client, "u-b").status_code == 200
+    assert store.tokendance_key("u-b").userId == USER
+
+    patched.setattr(td, "usage", lambda key, **kwargs: [])
+    assert _bind(client, "u-a").status_code == 200
+    assert store.tokendance_key("u-a").userId is None
+
+    store.import_redemption_codes([("CODE-1", 58, "b1")])
+    patched.setattr(td, "redeem", lambda key, code: 58_000_000)
+    patched.setattr(td, "usage", _fake_usage)
+
+    denied = client.post(f"{API}/tokendance/claim", headers=auth("u-a"))
+    assert denied.status_code == 409, denied.text
+    assert "别的活动账号" in denied.json()["error"]["message"]
+    assert store.redemption_stats()["unused"] == 1
+    assert store.code_of_account("u-a") is None

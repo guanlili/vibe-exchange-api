@@ -66,6 +66,26 @@ SNAPSHOT_TTL = 60
 USAGE_WINDOW = "7d"
 USAGE_DAYS = 7
 
+# 本活动只发 ¥58：码池里混进别的面额（比如当初 ¥1 的测试码）不能顺手发出去。
+# 环境变量留了口子，运营真要改面额不用动代码；设 0 / 空 / off 表示不按面额过滤。
+CLAIM_FACE_VALUE_ENV = "VIBE_TOKENDANCE_CLAIM_FACE_VALUE"
+CLAIM_FACE_VALUE_DEFAULT = 58
+
+
+def _claim_face_value() -> int | None:
+    import os
+
+    raw = os.getenv(CLAIM_FACE_VALUE_ENV, "").strip()
+    if not raw:
+        return CLAIM_FACE_VALUE_DEFAULT
+    if raw.lower() in {"0", "off", "none", "-"}:
+        return None
+    try:
+        value = int(raw)
+    except ValueError:
+        return CLAIM_FACE_VALUE_DEFAULT
+    return value if value > 0 else None
+
 
 def _guard_enabled() -> None:
     if not td.enabled():
@@ -108,6 +128,34 @@ def _plain_key(account_id: str) -> tuple[str, TokendanceKeyRecord]:
     return key, record
 
 
+def _ensure_user_id(
+    account_id: str, key: str, record: TokendanceKeyRecord
+) -> str | None:
+    """领钱前尽量把观猹 user_id 补上。
+
+    一人一次有两层：活动账号一层（码池唯一索引），观猹账号一层（user_id 唯一索引）。
+    绑定那一刻新号可能还没有用量记录、探测不到 user_id，第二层就形同虚设 ——
+    所以领钱前再探一次：拿到就回填，撞唯一索引说明这个观猹账号已经被别的活动账号
+    领过钱，直接拒（`put_tokendance_key` 抛 409）。
+    """
+    if record.userId:
+        return record.userId
+    try:
+        rows = td.usage(key, limit=1)
+    except td.TokendanceError:
+        return None
+    user_id = ""
+    if rows:
+        user_id = str(rows[0].get("user_id") or "").strip()
+    if not user_id:
+        return None
+    # 撞到别人先绑的同一观猹账号 → 这里会抛 409，绝不吞
+    store.put_tokendance_key(
+        record.model_copy(update={"userId": user_id, "updatedAt": iso(now())})
+    )
+    return user_id
+
+
 def _auto_claim(account_id: str) -> None:
     """授权成功后顺手领 ¥58。失败只记审计，不影响绑定本身。
 
@@ -123,8 +171,11 @@ def _auto_claim(account_id: str) -> None:
         _audit("tokendance.auto_claim.skipped", account_id, "-", "already_claimed_or_pending")
         return
     try:
-        key, _ = _plain_key(account_id)
-        code = store.claim_redemption_code(account_id)
+        key, record = _plain_key(account_id)
+        _ensure_user_id(account_id, key, record)
+        code = store.claim_redemption_code(
+            account_id, face_value=_claim_face_value()
+        )
     except ApiError as exc:
         _audit("tokendance.auto_claim.skipped", account_id, "-", f"bind_only:{exc.code}")
         return
@@ -581,15 +632,25 @@ def claim(account: AccountDep) -> Envelope[TokendanceClaimResult]:
         raise conflict("上一次领取还在处理中，请稍后刷新", "TOKENDANCE_PENDING")
 
     key, record = _plain_key(account.accountId)
+    _ensure_user_id(account.accountId, key, record)
     # 运营停发的批次不进候选：某批码出问题或已在别的渠道发过，后台一键停，不用改库
     paused = sorted(codebatches.closed())
+    face = _claim_face_value()
     code = store.claim_redemption_code(
-        account.accountId, exclude_batches=paused or None
+        account.accountId, face_value=face, exclude_batches=paused or None
     )
     if code is None:
+        # 并发下两个请求可能都过了前面的预检，只有一个能拿到码；另一个要报「已领过」
+        # 而不是「发完了」，否则用户会以为是自己没抢到
+        if store.code_of_account(account.accountId) is not None:
+            raise conflict("已经领过了", "TOKENDANCE_ALREADY_CLAIMED")
         if paused:
             raise conflict(
                 "当前批次已暂停发放，请联系运营补一枚", "TOKENDANCE_NO_CODE"
+            )
+        if face is not None:
+            raise conflict(
+                f"当前没有 ¥{face} 的码了，请联系运营补码", "TOKENDANCE_NO_CODE"
             )
         raise conflict("这一批已经发完，请联系运营补码", "TOKENDANCE_NO_CODE")
 
