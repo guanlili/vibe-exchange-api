@@ -293,9 +293,18 @@ function paintBody(
 
   if (work.tokendanceTrack) {
     y += 22;
-    const label = work.modelSlug ? `观猹专项奖 · ${work.modelSlug}` : "观猹专项奖 · AI 能力由 TokenDance 提供";
+    // 改名后标签变长（+6 字），模型名也可能很长：先按 26px 量一次，撑出画布就缩字号
+    const label = work.modelSlug
+      ? `2026 Token 老吃家 · ${work.modelSlug}`
+      : "2026 Token 老吃家 · AI 能力由 TokenDance 提供";
     ctx.font = '26px "PingFang SC", "Microsoft Yahei", sans-serif';
-    const tw = ctx.measureText(label).width;
+    let tw = ctx.measureText(label).width;
+    const boxMax = W - M * 2;
+    if (tw + 46 > boxMax) {
+      const size = Math.max(16, Math.floor((26 * (boxMax - 46)) / tw));
+      ctx.font = `${size}px "PingFang SC", "Microsoft Yahei", sans-serif`;
+      tw = ctx.measureText(label).width;
+    }
     ctx.strokeStyle = "rgba(255,218,139,0.55)";
     ctx.lineWidth = 1.6;
     roundRect(ctx, M, y - 32, tw + 46, 54, 27);

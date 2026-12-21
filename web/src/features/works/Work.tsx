@@ -137,7 +137,7 @@ export function WorkDialog({ workId }: { workId: string }) {
       </p>
       {w.tokendanceTrack && (
         <div className={styles.track}>
-          <b>观猹专项奖</b>
+          <b>2026 Token 老吃家</b>
           <p>
             AI 能力由 TokenDance 提供
             {w.modelSlug ? ` · 指定模型 ${w.modelSlug}` : " · 以作品内实际调用为准"}

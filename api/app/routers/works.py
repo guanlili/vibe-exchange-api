@@ -69,7 +69,7 @@ def _tokendance(
     if not track:
         return False, None, None
     if category == "视频":
-        raise invalid("视频类作品不能参评观猹专项奖：没有可调用的 AI 交互", "TOKENDANCE_VIDEO")
+        raise invalid("视频类作品不能参评「2026 Token 老吃家」：没有可调用的 AI 交互", "TOKENDANCE_VIDEO")
     assert_app_url(app_url)
     assert_model_slug(model_slug)
     url = str(app_url or "").strip()
