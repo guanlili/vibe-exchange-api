@@ -98,9 +98,7 @@ export function WorkCard({ work: w }: { work: Work }) {
           {w.author}
           {w.status === "paused" ? " · 停牌复核中" : ""}
         </p>
-        <sub>
-          年度榜单于 12.31 揭晓
-        </sub>
+        <sub>年度榜单于 12.31 揭晓</sub>
       </div>
     </article>
   );
@@ -137,15 +135,22 @@ export function WorkDialog({ workId }: { workId: string }) {
       </p>
       {w.tokendanceTrack && (
         <div className={styles.track}>
-          <b>观猹专项奖</b>
+          <b>2026 Token 老吃家</b>
           <p>
             AI 能力由 TokenDance 提供
-            {w.modelSlug ? ` · 指定模型 ${w.modelSlug}` : " · 以作品内实际调用为准"}
+            {w.modelSlug
+              ? ` · 指定模型 ${w.modelSlug}`
+              : " · 以作品内实际调用为准"}
             　·　不可更换
           </p>
           <p>
-            用你的 Token 钱包即可按量游玩：在作品里连接 TokenPay 钱包，新用户可在{" "}
-            <a href="https://tokendance.space/" target="_blank" rel="noreferrer">
+            用你的 Token 钱包即可按量游玩：在作品里连接 TokenPay
+            钱包，新用户可在{" "}
+            <a
+              href="https://tokendance.space/"
+              target="_blank"
+              rel="noreferrer"
+            >
               观猹领取 ¥58 体验金 ↗
             </a>
             。模型由创作者写死，是为了让所有玩家的作答条件一致——这是评奖口径的一部分。
@@ -181,7 +186,11 @@ export function WorkDialog({ workId }: { workId: string }) {
             disabled={w.status === "paused" || self}
             onClick={() => setInvest(true)}
           >
-            {self ? "不能支持自己的作品" : w.status === "paused" ? "暂停展示" : "我要注资"}
+            {self
+              ? "不能支持自己的作品"
+              : w.status === "paused"
+                ? "暂停展示"
+                : "我要注资"}
           </button>
         )}
       </div>

@@ -77,7 +77,7 @@ def assert_app_url(url: str | None) -> None:
     """
     raw = str(url or "").strip()
     if not raw:
-        raise invalid("参评观猹专项奖需要填写 App URL", "APP_URL_MISSING")
+        raise invalid("参评「2026 Token 老吃家」需要填写 App URL", "APP_URL_MISSING")
     if len(raw) > 300:
         raise invalid("App URL 太长（≤300 字符）", "APP_URL_INVALID")
     parsed = urlparse(raw)
@@ -93,7 +93,7 @@ def assert_model_slug(model: str | None) -> None:
     """作品指定的模型名：玩家看到的就是这个，不能空着让人猜。"""
     raw = str(model or "").strip()
     if not raw:
-        raise invalid("参评观猹专项奖需要填写作品指定的模型", "MODEL_MISSING")
+        raise invalid("参评「2026 Token 老吃家」需要填写作品指定的模型", "MODEL_MISSING")
     if len(raw) > 64:
         raise invalid("模型名太长（≤64 字符）", "MODEL_INVALID")
 

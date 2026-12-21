@@ -113,7 +113,8 @@ export function SubmitPanel() {
   const track = canTrack && fields.tokendanceTrack;
   const appUrl = fields.appUrl.trim();
   const modelSlug = fields.modelSlug.trim();
-  const appUrlReady = /^https?:\/\/[^\s]+$/.test(appUrl) && !appUrl.includes("#");
+  const appUrlReady =
+    /^https?:\/\/[^\s]+$/.test(appUrl) && !appUrl.includes("#");
   const trackReady = !track || (appUrlReady && modelSlug.length > 0);
   const valid =
     fields.title.trim().length >= 2 &&
@@ -284,7 +285,10 @@ export function SubmitPanel() {
       {!signedIn && (
         <div className={styles.invite}>
           <p>
-            <b>尚未进入</b>　{demoMode ? "进入演示身份后可体验挂牌流程。" : "登录主站账号后即可挂牌。"}
+            <b>尚未进入</b>　
+            {demoMode
+              ? "进入演示身份后可体验挂牌流程。"
+              : "登录主站账号后即可挂牌。"}
           </p>
           <button
             type="button"
@@ -292,7 +296,11 @@ export function SubmitPanel() {
             disabled={authBusy}
             onClick={() => void oneClick()}
           >
-            {authBusy ? "处理中…" : demoMode || import.meta.env.DEV ? "进入演示身份" : "登录主站"}
+            {authBusy
+              ? "处理中…"
+              : demoMode || import.meta.env.DEV
+                ? "进入演示身份"
+                : "登录主站"}
           </button>
           {authError && <p role="alert">{authError}</p>}
         </div>
@@ -389,10 +397,7 @@ export function SubmitPanel() {
             <div className={styles.assetDone}>
               <div>
                 <p>🎬 {video.name}</p>
-                <button
-                  type="button"
-                  onClick={() => setVideo(null)}
-                >
+                <button type="button" onClick={() => setVideo(null)}>
                   移除视频
                 </button>
               </div>
@@ -420,8 +425,14 @@ export function SubmitPanel() {
 
         <div className={styles.section}>
           <span className={styles.step}>
-            5 · 观猹专项奖（可选）
-            <i>{track ? (trackReady ? "✓ 参评信息就绪" : "还差地址或模型") : "不参评"}</i>
+            5 · 2026 Token 老吃家（可选）
+            <i>
+              {track
+                ? trackReady
+                  ? "✓ 参评信息就绪"
+                  : "还差地址或模型"
+                : "不参评"}
+            </i>
           </span>
           {canTrack ? (
             <span>
@@ -430,10 +441,13 @@ export function SubmitPanel() {
                 checked={track}
                 onChange={(e) => set({ tokendanceTrack: e.target.checked })}
               />
-              这件作品参加观猹专项奖
+              这件作品参加 2026 Token 老吃家
             </span>
           ) : (
-            <p>视频类作品不参评观猹专项奖：评奖看的是真实调用量，需要有能玩的 AI 交互。</p>
+            <p>
+              视频类作品不参评 2026 Token
+              老吃家：评奖看的是真实调用量，需要有能玩的 AI 交互。
+            </p>
           )}
           {track && (
             <>
@@ -445,7 +459,10 @@ export function SubmitPanel() {
                 placeholder="作品在线地址，逐字和作品里 X-App-URL 保持一致（https://…）"
               />
               {fields.appUrl.trim() && !appUrlReady && (
-                <p>要写完整地址（http:// 或 https:// 开头），且不要带 # 号——观猹按完整地址统计调用，少一段就对不上。</p>
+                <p>
+                  要写完整地址（http:// 或 https:// 开头），且不要带 #
+                  号——观猹按完整地址统计调用，少一段就对不上。
+                </p>
               )}
               <input
                 required
@@ -457,9 +474,17 @@ export function SubmitPanel() {
               <details>
                 <summary>接入 TokenPay 要做什么（含可复制提示词）</summary>
                 <ol>
-                  <li>玩家从活动站「我的」页复制自己的明文观猹 Key，填到作品里；作品直连观猹网关，不做代理、不做自建授权。</li>
-                  <li>每次调模型都带上 <code>X-App-URL</code>，值就是上面填的这个地址，一个字都不要改。</li>
-                  <li>地址登记后不能改：观猹按完整地址归集调用，改地址历史数据不会迁移过来。</li>
+                  <li>
+                    玩家从活动站「我的」页复制自己的明文观猹
+                    Key，填到作品里；作品直连观猹网关，不做代理、不做自建授权。
+                  </li>
+                  <li>
+                    每次调模型都带上 <code>X-App-URL</code>
+                    ，值就是上面填的这个地址，一个字都不要改。
+                  </li>
+                  <li>
+                    地址登记后不能改：观猹按完整地址归集调用，改地址历史数据不会迁移过来。
+                  </li>
                 </ol>
                 <button
                   type="button"

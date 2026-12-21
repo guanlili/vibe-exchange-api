@@ -12,7 +12,12 @@ const GOLD = "#ffda8b";
 const IVORY = "#fff3d4";
 const MUTED = "#adbfaf";
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
+function wrap(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
   const lines: string[] = [];
   let line = "";
   for (const ch of Array.from(text)) {
@@ -40,7 +45,14 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, max
   return lines;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -51,7 +63,9 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 /** 封面可能来自 COS 且不带 CORS 头：加载失败就返回 null，海报降级成纯排版版。 */
-function loadCover(url: string | null | undefined): Promise<HTMLImageElement | null> {
+function loadCover(
+  url: string | null | undefined,
+): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
@@ -75,7 +89,11 @@ export function workLink(workId: string): string {
   return `${location.origin}${location.pathname}#/?panel=${encodeURIComponent(workId)}`;
 }
 
-async function drawPoster(work: Work, link: string, cover: HTMLImageElement | null): Promise<string> {
+async function drawPoster(
+  work: Work,
+  link: string,
+  cover: HTMLImageElement | null,
+): Promise<string> {
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -203,7 +221,9 @@ async function drawPoster(work: Work, link: string, cover: HTMLImageElement | nu
   // 观猹赛道
   if (work.tokendanceTrack) {
     y += 26;
-    const label = work.modelSlug ? `观猹专项奖 · ${work.modelSlug}` : "观猹专项奖 · AI 能力由 TokenDance 提供";
+    const label = work.modelSlug
+      ? `2026 Token 老吃家 · ${work.modelSlug}`
+      : "2026 Token 老吃家 · AI 能力由 TokenDance 提供";
     ctx.font = '26px "PingFang SC", "Microsoft Yahei", sans-serif';
     const textW = ctx.measureText(label).width;
     ctx.strokeStyle = "rgba(255,218,139,0.62)";
@@ -218,7 +238,11 @@ async function drawPoster(work: Work, link: string, cover: HTMLImageElement | nu
   // 底部：二维码 + 提示
   let qr: string | null = null;
   try {
-    qr = await QRCode.toDataURL(link, { margin: 0, width: qrSize * 2, errorCorrectionLevel: "M" });
+    qr = await QRCode.toDataURL(link, {
+      margin: 0,
+      width: qrSize * 2,
+      errorCorrectionLevel: "M",
+    });
   } catch {
     qr = null;
   }
@@ -237,7 +261,12 @@ async function drawPoster(work: Work, link: string, cover: HTMLImageElement | nu
   ctx.fillText(qr ? "扫码看作品 · 投票支持" : "扫码看作品", textX, qrY + 78);
   ctx.font = '26px "PingFang SC", "Microsoft Yahei", sans-serif';
   ctx.fillStyle = "rgba(173,191,175,0.9)";
-  const linkLines = wrap(ctx, link.replace(/^https?:\/\//, ""), W - textX - 80, 2);
+  const linkLines = wrap(
+    ctx,
+    link.replace(/^https?:\/\//, ""),
+    W - textX - 80,
+    2,
+  );
   let ly = qrY + 128;
   for (const line of linkLines) {
     ctx.fillText(line, textX, ly);
@@ -334,10 +363,17 @@ export function PosterPanel({ work, back }: { work: Work; back: () => void }) {
           </div>
         )}
         {note && <p className={styles.note}>{note}</p>}
-        {url && <img className={styles.poster} src={url} alt={`${work.title} 分享海报`} />}
+        {url && (
+          <img
+            className={styles.poster}
+            src={url}
+            alt={`${work.title} 分享海报`}
+          />
+        )}
         {url && (
           <p className={styles.note}>
-            微信不允许网页直接发朋友圈：先保存图片，再打开微信「发现 → 朋友圈 → 从相册选择」发布，
+            微信不允许网页直接发朋友圈：先保存图片，再打开微信「发现 → 朋友圈 →
+            从相册选择」发布，
             顺手贴上复制好的文案。微信内打开时，也可以点右上角「···」分享给朋友或群。
           </p>
         )}
