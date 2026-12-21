@@ -65,8 +65,7 @@ type Tab =
   | "events"
   | "tokendance"
   | "tdusers"
-  | "tdcodes"
-  | "tdpays";
+  | "tdcodes";
 const tabs: [Tab, string][] = [
   ["review", "作品审核"],
   ["risk", "可疑投票"],
@@ -83,7 +82,6 @@ const tabs: [Tab, string][] = [
   ["tokendance", "观猹赛道"],
   ["tdusers", "观猹用户"],
   ["tdcodes", "兑换码池"],
-  ["tdpays", "充值记录"],
 ];
 
 type AdminMe = {
@@ -332,7 +330,6 @@ export function AdminPage() {
         {tab === "tokendance" && <Tokendance />}
         {tab === "tdusers" && <TokendanceUsers />}
         {tab === "tdcodes" && <TokendanceCodes />}
-        {tab === "tdpays" && <TokendancePayments />}
         <p className={styles.foot}>
           后台所有写操作都留审计（谁、什么时候、改了什么），可疑投票与封停可恢复；不确定就先去「审计流水」看一眼。
           奖池、结算导出与后台账号只有超级管理员能动。
@@ -2471,169 +2468,12 @@ type TdBatchRow = {
 };
 type TdBatchData = { items: TdBatchRow[]; closed: string[] };
 
-type TdPayRowUI = {
-  sessionId: string;
-  accountId: string;
-  nickname: string | null;
-  amount: number;
-  status: string;
-  createdAt: string;
-  checkedAt: string | null;
-  paidAt: string | null;
-  polls: number;
-  note: string | null;
-};
-type TdPayData = { items: TdPayRowUI[]; total: number; statusCounts: Record<string, number> };
-
-const PAY_STATUS: Record<string, string> = {
-  pending: "待支付",
-  paid: "已到账",
-  failed: "失败",
-  closed: "已关闭",
-  refunded: "已退款",
-};
-
 function fmtTime(value: string | null): string {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleString("zh-CN", { hour12: false });
-}
-
-/** 观猹充值记录：钱是用户直接付给观猹的，不经我们手；但每一笔都得能查到是谁、多少、最后成没成。 */
-function TokendancePayments() {
-  const PAGE = 100;
-  const [status, setStatus] = useState("");
-  const [accountId, setAccountId] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [note, setNote] = useState("");
-  const query = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
-  if (status) query.set("status", status);
-  if (accountId.trim()) query.set("accountId", accountId.trim());
-  const list = useLoad<TdPayData>(`/admin/tokendance/payments?${query.toString()}`, [
-    status,
-    accountId,
-    offset,
-  ]);
-  const counts = list.data?.statusCounts ?? {};
-  const total = list.data?.total ?? 0;
-
-  async function exportCsv() {
-    setNote("");
-    try {
-      await download(
-        "/admin/tokendance/payments.csv",
-        `观猹充值记录-${new Date().toISOString().slice(0, 10)}.csv`,
-      );
-    } catch (e) {
-      setNote(e instanceof Error ? e.message : "导出失败");
-    }
-  }
-
-  return (
-    <Sect>
-      <p className={styles.hint}>
-        这里是「发起过的充值」，不是观猹的收款账本：钱直接进观猹，我们只记会话、金额和查询结果。
-        只有状态为「已到账」才算真的付进去了；用户在观猹侧自己充的、没经过这个页面的，这里看不到。
-      </p>
-      <p className={styles.hint}>
-        待支付 {counts.pending ?? 0}　已到账 {counts.paid ?? 0}　失败 {counts.failed ?? 0}　
-        已关闭 {counts.closed ?? 0}　已退款 {counts.refunded ?? 0}
-      </p>
-      <div className={styles.row}>
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setOffset(0);
-          }}
-        >
-          <option value="">全部状态</option>
-          {Object.entries(PAY_STATUS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <input
-          type="text"
-          placeholder="按 accountId 精确查某人"
-          value={accountId}
-          onChange={(e) => {
-            setAccountId(e.target.value);
-            setOffset(0);
-          }}
-        />
-        <button className="btn alt" onClick={() => void exportCsv()}>
-          导出 CSV
-        </button>
-        <button className="btn alt" onClick={() => list.reload()}>
-          刷新
-        </button>
-      </div>
-      {note && <p className={styles.note}>{note}</p>}
-      {list.error && <p className={styles.note}>{list.error}</p>}
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th>发起时间</th>
-            <th>用户</th>
-            <th>金额</th>
-            <th>状态</th>
-            <th>确认时间</th>
-            <th>查询</th>
-            <th>会话</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(list.data?.items ?? []).map((row) => (
-            <tr key={row.sessionId}>
-              <td>{fmtTime(row.createdAt)}</td>
-              <td>
-                {row.nickname ?? "—"}
-                <br />
-                <small>{row.accountId}</small>
-              </td>
-              <td>¥{row.amount}</td>
-              <td>{PAY_STATUS[row.status] ?? row.status}</td>
-              <td>{fmtTime(row.checkedAt)}</td>
-              <td>{row.polls}</td>
-              <td>
-                <small>{row.sessionId}</small>
-              </td>
-            </tr>
-          ))}
-          {!list.data?.items.length && (
-            <tr>
-              <td colSpan={7}>暂无记录</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-      {total > PAGE && (
-        <div className={styles.row}>
-          <button
-            className="btn alt"
-            disabled={offset === 0}
-            onClick={() => setOffset(Math.max(0, offset - PAGE))}
-          >
-            上一页
-          </button>
-          <span className={styles.note}>
-            {offset + 1}–{Math.min(offset + PAGE, total)} / 共 {total}
-          </span>
-          <button
-            className="btn alt"
-            disabled={offset + PAGE >= total}
-            onClick={() => setOffset(offset + PAGE)}
-          >
-            下一页
-          </button>
-        </div>
-      )}
-    </Sect>
-  );
 }
 
 type TdClaimBatch = {

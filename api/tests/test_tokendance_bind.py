@@ -222,79 +222,25 @@ def test_key_401_marks_binding_invalid(client, patched) -> None:
     assert page["claim"]["eligible"] is False
 
 
-# —— B5：自助充值（钱直接付给观猹） ——
-
-
-def test_pay_creates_session_with_qr(client, patched) -> None:
-    _bind(client, "u-a")
-    patched.setattr(
-        td,
-        "create_payment_session",
-        lambda key, amount: {
-            "id": "SESS-1",
-            "amount": amount,
-            "status": "pending",
-            "paymentUrl": "https://pay.example.com/s/1",
-            "alipayUrl": "alipays://platformapi/startapp?appId=1",
-            "expiredAt": 1786500000,
-            "createdAt": 1786499400,
-            "paidAt": None,
-        },
-    )
-    created = client.post(f"{API}/tokendance/pay", headers=auth("u-a"), json={"amount": 10})
-    assert created.status_code == 200, created.text
-    data = created.json()["data"]
-    assert data["amount"] == 10
-    assert data["status"] == "pending"
-    # PC 端拿 paymentUrl 渲染二维码，移动端拿 alipayUrl 唤起支付宝
-    assert data["paymentUrl"].startswith("https://pay.example.com/")
-    assert data["alipayUrl"].startswith("alipays://")
-
-
-def test_pay_status_paid_refreshes_balance(client, patched) -> None:
-    _bind(client, "u-a")
-    patched.setattr(
-        td,
-        "payment_status",
-        lambda key, sid: {"id": sid, "amount": 10, "status": "paid", "paidAt": 1786499500},
-    )
-    patched.setattr(
-        td, "balance", lambda key: {"credits": 200_000_000, "creditsUsed": 0, "balance": 200_000_000}
-    )
-    checked = client.get(f"{API}/tokendance/pay/SESS-1", headers=auth("u-a"))
-    assert checked.status_code == 200, checked.text
-    assert checked.json()["data"]["status"] == "paid"
-    # 到账后顺手刷新余额，用户不用等定时任务
-    assert store.tokendance_key("u-a").balance == 200_000_000
-
-
-def test_pay_requires_bound_key(client) -> None:
-    denied = client.post(f"{API}/tokendance/pay", headers=auth("u-a"), json={"amount": 10})
-    assert denied.status_code == 400
-    assert denied.json()["error"]["code"] == "TOKENDANCE_NOT_BOUND"
-
-
-def test_pay_amount_is_validated(client, patched) -> None:
-    _bind(client, "u-a")
-    too_much = client.post(f"{API}/tokendance/pay", headers=auth("u-a"), json={"amount": 99999})
-    assert too_much.status_code == 400
-    zero = client.post(f"{API}/tokendance/pay", headers=auth("u-a"), json={"amount": 0})
-    assert zero.status_code == 400
-
-
 # —— B6：官方 Recovery-Action 透给前端 ——
 
 
 def test_remote_recovery_action_reaches_client(client, patched) -> None:
-    _bind(client, "u-a")
+    """观猹回 403 并带 recovery 时，前端要能拿到具体动作，而不是一句「失败了」。"""
 
-    def boom(key: str, amount: int):
+    def boom(code: str, verifier: str | None = None) -> str:
         raise td.TokendanceError(
             "forbidden", "应用已被停用", status=403, recovery="contact_support"
         )
 
-    patched.setattr(td, "create_payment_session", boom)
-    denied = client.post(f"{API}/tokendance/pay", headers=auth("u-a"), json={"amount": 10})
+    patched.setattr(td, "exchange_key", boom)
+    started = client.post(
+        f"{API}/tokendance/authorize", headers=auth("u-a"), params={"mode": "headless"}
+    )
+    state = started.json()["data"]["state"]
+    denied = client.post(
+        f"{API}/tokendance/bind", headers=auth("u-a"), json={"code": "C" * 16, "state": state}
+    )
     assert denied.status_code == 409
     assert denied.json()["error"]["recovery"] == "contact_support"
 

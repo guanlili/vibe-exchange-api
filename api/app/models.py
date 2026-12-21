@@ -208,20 +208,6 @@ class AwardGrantRecord(BaseModel):
     updatedAt: str
 
 
-class TokendancePaymentRecord(BaseModel):
-    """本地留存的观猹充值会话。`status` 只认观猹侧的返回，不以跳出页面为准。"""
-
-    sessionId: str
-    accountId: str
-    amount: int
-    status: str = "pending"
-    createdAt: str
-    checkedAt: str | None = None
-    paidAt: str | None = None
-    polls: int = 0
-    note: str | None = None
-
-
 class TokendanceKeyRecord(BaseModel):
     """活动账号绑定的观猹 Key。
 

@@ -33,7 +33,6 @@ from app.models import (
     AuditRecord,
     RedemptionCodeRecord,
     TokendanceKeyRecord,
-    TokendancePaymentRecord,
     TokendanceUsageRecord,
 )
 from app.schemas import (
@@ -45,9 +44,6 @@ from app.schemas import (
     TokendanceClaimResult,
     TokendanceClaimState,
     TokendanceKeyView,
-    TokendancePayIn,
-    TokendancePaySession,
-    TokendancePaymentPage,
     TokendanceStatus,
     TokendanceUsageView,
 )
@@ -733,166 +729,6 @@ def unbind(account: AccountDep) -> Envelope[TokendanceKeyView]:
     store.drop_tokendance_key(account.accountId)
     _audit("tokendance.unbind", account.accountId, "-", "解绑观猹 Key")
     return Envelope(data=TokendanceKeyView())
-
-
-def _pay_session(session: dict[str, Any]) -> TokendancePaySession:
-    return TokendancePaySession(
-        id=str(session.get("id") or ""),
-        amount=int(session.get("amount") or 0),
-        status=str(session.get("status") or "pending"),
-        paymentUrl=session.get("paymentUrl"),
-        alipayUrl=session.get("alipayUrl"),
-        expiredAt=session.get("expiredAt"),
-        createdAt=session.get("createdAt"),
-        paidAt=session.get("paidAt"),
-    )
-
-
-@router.post(
-    "/tokendance/pay",
-    response_model=Envelope[TokendancePaySession],
-    summary="给自己的观猹账户充值（钱由用户直接付给观猹，不经我们）",
-)
-def create_pay(
-    body: TokendancePayIn, account: AccountDep, ctx: CtxDep
-) -> Envelope[TokendancePaySession]:
-    """¥58 花完后站内直接续，不用跳去观猹控制台。
-
-    资金流是「用户 → 观猹」，我们只代为创建会话、透传收款码，
-    所以不碰钱、不需要商户资质。
-    """
-    _guard_enabled()
-    limiter.hit("tokendance", account_id=account.accountId, ip_hash=ctx.ipHash)
-    key, _record = _plain_key(account.accountId)
-    try:
-        session = td.create_payment_session(key, body.amount)
-    except td.TokendanceError as exc:
-        raise _as_error(exc) from exc
-    view = _pay_session(session)
-    # 落到本地：用户关掉页面之后，这单到底付没付还能查得到、对得上
-    store.put_tokendance_payment(
-        TokendancePaymentRecord(
-            sessionId=view.id,
-            accountId=account.accountId,
-            amount=view.amount,
-            status=view.status,
-            createdAt=iso(now()),
-            checkedAt=iso(now()),
-            paidAt=None,
-            polls=0,
-            note=None,
-        )
-    )
-    _audit(
-        "tokendance.pay.create",
-        account.accountId,
-        view.id[:12],
-        f"创建充值会话 {view.amount} 元（状态 {view.status}）",
-    )
-    return Envelope(data=view)
-
-
-@router.get(
-    "/tokendance/pay/{sessionId}",
-    response_model=Envelope[TokendancePaySession],
-    summary="查询充值会话状态（paid 才算成功，以它为准，不以跳出支付宝为准）",
-)
-def pay_status(
-    sessionId: str, account: AccountDep, ctx: CtxDep
-) -> Envelope[TokendancePaySession]:
-    _guard_enabled()
-    if not sessionId or len(sessionId) > 128:
-        raise invalid("充值会话不存在")
-    limiter.hit("tokendance", account_id=account.accountId, ip_hash=ctx.ipHash)
-    # 归属校验：会话 id 只在创建它的账号下可见。早先直接拿 id 去问上游，
-    # 只有上游自己也校验归属才拦得住；拦不住的话 `_remember_payment` 会把
-    # 那条记录的作者改成本人，充值的账就对不上了。
-    known = store.tokendance_payment(sessionId)
-    if known is not None and known.accountId != account.accountId:
-        raise not_found("充值会话不存在")
-    key, _record = _plain_key(account.accountId)
-    try:
-        session = td.payment_status(key, sessionId)
-    except td.TokendanceError as exc:
-        raise _as_error(exc) from exc
-    if session.get("status") == "paid":
-        # 到账了顺手刷一次余额，用户不用等 30 分钟的定时任务
-        try:
-            snapshot = td.balance(key)
-            store.touch_tokendance_balance(
-                account.accountId,
-                balance=snapshot["balance"],
-                credits=snapshot["credits"],
-                credits_used=snapshot["creditsUsed"],
-                checked_at=iso(now()),
-            )
-        except (td.TokendanceError, AttributeError):
-            pass
-    view = _pay_session(session)
-    _remember_payment(account.accountId, view)
-    return Envelope(data=view)
-
-
-def _remember_payment(account_id: str, view: TokendancePaySession) -> None:
-    """把一次状态查询的结果落库。已有记录按 session 更新，没有就补一行。"""
-    existing = store.tokendance_payment(view.id)
-    paid_at = None
-    if view.status == "paid":
-        # 观猹给的 paidAt 是秒级时间戳；转成本地 ISO，后台按时间排序/导出才统一
-        if view.paidAt:
-            from datetime import datetime, timezone
-
-            paid_at = datetime.fromtimestamp(int(view.paidAt), tz=timezone.utc).astimezone().isoformat()
-        paid_at = paid_at or iso(now())
-    store.put_tokendance_payment(
-        TokendancePaymentRecord(
-            sessionId=view.id,
-            accountId=account_id,
-            amount=view.amount,
-            status=view.status,
-            createdAt=existing.createdAt if existing else iso(now()),
-            checkedAt=iso(now()),
-            paidAt=paid_at or (existing.paidAt if existing else None),
-            polls=(existing.polls if existing else 0) + 1,
-            note=existing.note if existing else None,
-        )
-    )
-
-
-@router.get(
-    "/tokendance/payments",
-    response_model=Envelope[TokendancePaymentPage],
-    summary="我的观猹充值记录（钱直接付给观猹，这里只记我们发起的会话）",
-)
-def my_payments(account: AccountDep) -> Envelope[TokendancePaymentPage]:
-    rows = store.list_tokendance_payments(account_id=account.accountId, limit=50)
-    counts: dict[str, int] = {}
-    for row in store.list_tokendance_payments(account_id=account.accountId, limit=1000):
-        counts[row.status] = counts.get(row.status, 0) + 1
-    return Envelope(
-        data=TokendancePaymentPage(
-            items=[_payment_row(row) for row in rows],
-            total=sum(counts.values()),
-            statusCounts=counts,
-        )
-    )
-
-
-def _payment_row(row: TokendancePaymentRecord, nickname: str | None = None) -> Any:
-    from app.schemas import TokendancePaymentRow as _Row
-
-    return _Row(
-        sessionId=row.sessionId,
-        accountId=row.accountId,
-        nickname=nickname,
-        amount=row.amount,
-        status=row.status,
-        createdAt=row.createdAt,
-        checkedAt=row.checkedAt,
-        paidAt=row.paidAt,
-        polls=row.polls,
-        note=row.note,
-    )
 
 
 def _host(url: str | None) -> str:

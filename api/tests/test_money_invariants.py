@@ -329,7 +329,6 @@ def test_business_indexes_exist_after_migrate() -> None:
         "ix_investments_account_status",
         "ix_investments_work_status",
         "ix_wallet_ledger_uid_created",
-        "ix_tokendance_payments_account",
         "ix_user_events_uid_created",
     ):
         assert wanted in names, f"缺少索引 {wanted}"

@@ -260,33 +260,6 @@ export const api = {
           browserDemo.tokendanceUnbind() as components["schemas"]["TokendanceKeyView"],
         )
       : unwrap(client.DELETE(`${base}/tokendance/key`, { params: { path } })),
-  tokendancePay: (
-    amount: number,
-  ): Promise<components["schemas"]["TokendancePaySession"]> =>
-    browserDemo
-      ? Promise.resolve(browserDemo.tokendancePay(amount))
-      : unwrap(
-          client.POST(`${base}/tokendance/pay`, {
-            params: { path },
-            body: { amount },
-          }),
-        ),
-  tokendancePayStatus: (
-    sessionId: string,
-  ): Promise<components["schemas"]["TokendancePaySession"]> =>
-    browserDemo
-      ? Promise.resolve(browserDemo.tokendancePayStatus(sessionId))
-      : unwrap(
-          client.GET(`${base}/tokendance/pay/{sessionId}`, {
-            params: { path: { ...path, sessionId } },
-          }),
-        ),
-  tokendancePayments: (): Promise<
-    components["schemas"]["TokendancePaymentPage"]
-  > =>
-    browserDemo
-      ? Promise.resolve({ items: [], total: 0, statusCounts: {} })
-      : unwrap(client.GET(`${base}/tokendance/payments`, { params: { path } })),
   tokendanceCheck: (
     workId: string,
   ): Promise<components["schemas"]["TokendanceCheckOut"]> => {

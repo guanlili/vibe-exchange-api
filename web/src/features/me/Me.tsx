@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import QRCode from "qrcode";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, authSession, type MyWork } from "../../api/client";
 import { readCredentials, saveCredentials, type Credentials } from "../../api/account";
@@ -14,19 +13,6 @@ import styles from "./Me.module.css";
 
 /** 观猹授权 state 的本地暂存键：移动端只能同标签跳转，回来要靠它接上。 */
 const TD_STATE_KEY = "vibe:tokendance:state";
-
-/** 移动端只能用支付宝深链，PC 才能扫聚合码 —— 官方文档对两端的要求不一样。 */
-const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(
-  typeof navigator === "undefined" ? "" : navigator.userAgent,
-);
-
-const PAY_STATUS: Record<string, string> = {
-  pending: "待支付",
-  paid: "已到账",
-  failed: "失败",
-  closed: "已关闭",
-  refunded: "已退款",
-};
 
 const QUOTA_PERIOD: Record<string, string> = { month: "月", day: "日", week: "周" };
 
@@ -77,13 +63,6 @@ export function MePage() {
   const tdStatus = useQuery({
     queryKey: ["tokendance", userId],
     queryFn: api.tokendanceStatus,
-    enabled: signedIn && !!userId,
-    retry: false,
-  });
-  // 充值留痕：钱付给观猹，但「我发起过一笔、付没付成」必须我自己能查回来
-  const payLog = useQuery({
-    queryKey: ["tokendance", "payments", userId],
-    queryFn: () => api.tokendancePayments(),
     enabled: signedIn && !!userId,
     retry: false,
   });
@@ -142,48 +121,6 @@ export function MePage() {
     },
     onError: (e: Error) => setTdNote(e.message),
   });
-  const [payAmount, setPayAmount] = useState(10);
-  const [pay, setPay] = useState<Awaited<ReturnType<typeof api.tokendancePay>> | null>(null);
-  const [payQr, setPayQr] = useState("");
-  const [payNote, setPayNote] = useState("");
-  const createPay = useMutation({
-    mutationFn: () => api.tokendancePay(payAmount),
-    onSuccess: async (data) => {
-      setPay(data);
-      setPayNote("支付完成后这里会自动更新，不用刷新页面。");
-      if (data.paymentUrl && !IS_MOBILE) {
-        try {
-          setPayQr(await QRCode.toDataURL(data.paymentUrl, { margin: 1, width: 200 }));
-        } catch {
-          setPayQr("");
-        }
-      }
-    },
-    onError: (e: Error) => setPayNote(e.message),
-  });
-
-  // 只有 paid 才算成功：跳出支付宝、用户返回页面都不代表付过了
-  useEffect(() => {
-    if (!pay || pay.status !== "pending") return;
-    const timer = window.setInterval(() => {
-      void api
-        .tokendancePayStatus(pay.id)
-        .then((next) => {
-          setPay(next);
-          if (next.status === "paid") {
-            setPayNote("已到账，余额已更新。");
-            void cache.invalidateQueries({ queryKey: ["tokendance"] });
-          } else if (next.status === "failed" || next.status === "closed" || next.status === "refunded") {
-            setPayNote("这次支付没有完成，可以重新发起一次。");
-          }
-        })
-        .catch(() => {
-          // 轮询失败不打扰用户，下一轮继续
-        });
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [pay?.id, pay?.status, cache]);
-
   const unbind = useMutation({
     mutationFn: api.tokendanceUnbind,
     onSuccess: () => {
@@ -564,78 +501,6 @@ export function MePage() {
                   </button>
                 </div>
                 {tdClaim && <p className={styles.hint}>{tdClaim}</p>}
-                <div className={styles.payBox}>
-                  <h3>续充观猹额度</h3>
-                  <p className={styles.hint}>
-                    ¥58 用完后可以在这里续。钱由你直接付给观猹，不经过我们；
-                    付完这里的余额会自动刷新。
-                  </p>
-                  <div className={styles.actions}>
-                    <input
-                      type="number"
-                      min={1}
-                      max={10000}
-                      value={payAmount}
-                      onChange={(e) => setPayAmount(Number(e.target.value) || 1)}
-                      style={{ width: 110 }}
-                      aria-label="充值金额（元）"
-                    />
-                    <button
-                      className="btn"
-                      disabled={createPay.isPending}
-                      onClick={() => createPay.mutate()}
-                    >
-                      {createPay.isPending ? "生成中…" : "生成收款码"}
-                    </button>
-                  </div>
-                  {pay && !IS_MOBILE && payQr && (
-                    <img className={styles.qr} src={payQr} alt="支付二维码" width={200} height={200} />
-                  )}
-                  {pay && IS_MOBILE && pay.alipayUrl && pay.status === "pending" && (
-                    <div className={styles.actions}>
-                      <a className="btn" href={pay.alipayUrl}>
-                        打开支付宝付 ¥{pay.amount}
-                      </a>
-                    </div>
-                  )}
-                  {pay && (
-                    <p className={styles.hint}>
-                      {pay.status === "paid"
-                        ? "已到账"
-                        : `状态：${pay.status}。${
-                            IS_MOBILE ? "付完回到这里会自动更新。" : "扫码付完这里会自动更新。"
-                          }`}
-                    </p>
-                  )}
-                  {payNote && <p className={styles.hint}>{payNote}</p>}
-                  {!!payLog.data?.items.length && (
-                    <div className={styles.payLog}>
-                      <h4>我的充值记录</h4>
-                      <ul>
-                        {payLog.data.items.slice(0, 5).map((row) => (
-                          <li key={row.sessionId}>
-                            <span>
-                              {new Date(row.createdAt).toLocaleString("zh-CN", {
-                                hour12: false,
-                                month: "2-digit",
-                                day: "2-digit",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </span>
-                            <span>¥{row.amount}</span>
-                            <em data-status={row.status}>
-                              {PAY_STATUS[row.status] ?? row.status}
-                            </em>
-                          </li>
-                        ))}
-                      </ul>
-                      <p className={styles.hint}>
-                        钱是你直接付给观猹的，这里只是我们这边的发起记录；显示「已到账」才算真的付进去了。
-                      </p>
-                    </div>
-                  )}
-                </div>
               </>
             )}
           </section>

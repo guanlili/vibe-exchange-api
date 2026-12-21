@@ -44,8 +44,6 @@ from app.schemas import (
     TokendanceCodeRow,
     TokendanceImportIn,
     TokendanceImportResult,
-    TokendancePaymentPage,
-    TokendancePaymentRow,
     TokendanceRefreshIn,
     TokendanceRefreshResult,
     TokendanceUserPage,
@@ -521,87 +519,6 @@ def export_codes(admin: AdminDep) -> StreamingResponse:
         iter([data.encode("utf-8")]),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="tokendance-codes.csv"'},
-    )
-
-
-@router.get(
-    "/admin/tokendance/payments",
-    response_model=Envelope[TokendancePaymentPage],
-    summary="观猹充值记录：谁发起了多少、付没付、什么时候确认的",
-)
-def payments(
-    admin: AdminDep,
-    accountId: str | None = Query(default=None),
-    status: str | None = Query(default=None, pattern="^(pending|paid|failed|closed|refunded)$"),
-    limit: int = Query(default=200, ge=1, le=1000),
-    offset: int = Query(default=0, ge=0),
-) -> Envelope[TokendancePaymentPage]:
-    rows = store.list_tokendance_payments(
-        account_id=accountId, status=status, limit=limit, offset=offset
-    )
-    # 状态计数按当前筛选口径算（不带分页），页面顶部的数字才对得上
-    scoped = store.list_tokendance_payments(
-        account_id=accountId, limit=1000
-    )
-    counts: dict[str, int] = {}
-    for row in scoped:
-        counts[row.status] = counts.get(row.status, 0) + 1
-    items: list[TokendancePaymentRow] = []
-    for row in rows:
-        account = store.get_account(row.accountId)
-        items.append(
-            TokendancePaymentRow(
-                sessionId=row.sessionId,
-                accountId=row.accountId,
-                nickname=account.nickname if account else None,
-                amount=row.amount,
-                status=row.status,
-                createdAt=row.createdAt,
-                checkedAt=row.checkedAt,
-                paidAt=row.paidAt,
-                polls=row.polls,
-                note=row.note,
-            )
-        )
-    return Envelope(
-        data=TokendancePaymentPage(
-            items=items,
-            total=sum(counts.values()),
-            statusCounts=counts,
-        )
-    )
-
-
-@router.get("/admin/tokendance/payments.csv", summary="导出观猹充值记录（CSV，含 BOM）")
-def export_payments(admin: AdminDep) -> StreamingResponse:
-    rows = store.list_tokendance_payments(limit=5000)
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(
-        ["会话ID", "账号", "昵称", "金额(元)", "状态", "创建时间", "最近查询", "到账时间", "查询次数", "备注"]
-    )
-    for row in rows:
-        account = store.get_account(row.accountId)
-        writer.writerow(
-            [
-                _cell(row.sessionId),
-                _cell(row.accountId),
-                _cell(account.nickname if account else ""),
-                row.amount,
-                row.status,
-                row.createdAt,
-                row.checkedAt or "",
-                row.paidAt or "",
-                row.polls,
-                _cell(row.note or ""),
-            ]
-        )
-    _audit("tokendance.payments.export", admin.accountId, "-", f"导出 {len(rows)} 行")
-    data = "\ufeff" + buffer.getvalue()
-    return StreamingResponse(
-        iter([data.encode("utf-8")]),
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="tokendance-payments.csv"'},
     )
 
 

@@ -1043,46 +1043,6 @@ class TokendanceBindIn(BaseModel):
     state: str | None = Field(default=None, max_length=2048)
 
 
-class TokendancePayIn(BaseModel):
-    """给自己的观猹账户充值。官方收 1–100000 的整数元，我们收紧到 1 万，够用且不易手滑。"""
-
-    amount: int = Field(ge=1, le=10000)
-
-
-class TokendancePaySession(BaseModel):
-    id: str
-    amount: int
-    status: str
-    # PC 端渲染成二维码，移动端**不要**打开它（它是聚合码内容，不是网页地址）
-    paymentUrl: str | None = None
-    # 移动端由用户点击唤起支付宝；缺失就提示改用 PC 扫码
-    alipayUrl: str | None = None
-    expiredAt: int | None = None
-    createdAt: int | None = None
-    paidAt: int | None = None
-
-
-class TokendancePaymentRow(BaseModel):
-    """后台充值记录：谁、多少、什么状态、什么时候确认的。"""
-
-    sessionId: str
-    accountId: str
-    nickname: str | None = None
-    amount: int
-    status: str
-    createdAt: str
-    checkedAt: str | None = None
-    paidAt: str | None = None
-    polls: int = 0
-    note: str | None = None
-
-
-class TokendancePaymentPage(BaseModel):
-    items: list[TokendancePaymentRow]
-    total: int
-    statusCounts: dict[str, int] = Field(default_factory=dict)
-
-
 class TokendanceClaimResult(BaseModel):
     credits: float
     balance: float
