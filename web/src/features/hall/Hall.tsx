@@ -12,6 +12,35 @@ import styles from "./Hall.module.css";
 import { useReorder, useEdges, animate } from "../../components/motion";
 import { toCategorySlug } from "../../components/navigation";
 
+// 大厅要求每次刷新随机展示。种子在页面加载时固定一次：
+// 会话内翻页、220ms 防抖搜索、60s 轮询复用同一个种子（同一页内容顺序稳定，
+// 已加载的卡片不跳动），刷新页面才换新种子——等于重新洗一副牌。
+// 分类标签和 cursor 一起掺进种子：切「全部/游戏/工具…」也换一副牌，
+// 不沿用上一个标签里的相对顺序；搜索词不掺，逐字输入时重排太晃眼。
+const sessionSeed = Math.floor(Math.random() * 2 ** 31);
+
+function shufflePage<T>(items: T[], cursor?: string, category?: string): T[] {
+  let hash = 2166136261; // FNV-1a 把 (分类, 游标) 折叠成 32 位种子分量
+  for (const byte of `${category ?? ""}\u0000${cursor ?? ""}`) {
+    hash ^= byte.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  let state = (sessionSeed ^ hash) >>> 0;
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+  const rows = [...items];
+  for (let i = rows.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(next() * (i + 1));
+    [rows[i], rows[j]] = [rows[j], rows[i]];
+  }
+  return rows;
+}
+
 export function Hall({ home }: { home: boolean }) {
   const { filters, update, hallUrl } = useNavigation();
   const market = useMarket();
@@ -27,7 +56,11 @@ export function Hall({ home }: { home: boolean }) {
   const list = useInfiniteQuery({
     queryKey: ["works", filters],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => api.list(filters, pageParam),
+    queryFn: ({ pageParam }) =>
+      api.list(filters, pageParam).then((page) => ({
+        ...page,
+        items: shufflePage(page.items, pageParam, filters.category),
+      })),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
     refetchInterval: 60000,
