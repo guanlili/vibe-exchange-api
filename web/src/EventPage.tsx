@@ -13,6 +13,7 @@ import { MePage } from "./features/me/Me";
 import { Market } from "./features/market/Market";
 import { WorkDialog } from "./features/works/Work";
 import { SubmitPanel } from "./features/works/SubmitPanel";
+import { WelcomeGate, WelcomePanel } from "./features/welcome/Welcome";
 import { useEntrance } from "./components/motion";
 
 function Panel({ name }: { name: string }) {
@@ -28,6 +29,8 @@ function Panel({ name }: { name: string }) {
       return <AuthPanel />;
     case "submit":
       return <SubmitPanel />;
+    case "welcome":
+      return <WelcomePanel />;
     default:
       return <WorkDialog workId={name} />;
   }
@@ -74,6 +77,7 @@ export function EventPage({ page }: { page: keyof typeof titles }) {
         {import.meta.env.DEV && <small>本地预览</small>}
       </footer>
       {panel && <Panel key={panel} name={panel} />}
+      <WelcomeGate />
     </div>
   );
 }
