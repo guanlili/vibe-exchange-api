@@ -37,10 +37,10 @@ def _env_dt(name: str, default: datetime) -> datetime:
 @dataclass(frozen=True, slots=True)
 class EventConfig:
     event_id: str = EVENT_ID
-    # 登录即领 3 张，每张固定 100 票（100 元），不可提现
+    # 登录即领 300 算力币（1 算力币 = 1 票），不可提现
     initial_notes: int = 3
     note_value: int = 100
-    # 每自然日分享拉新有效点击最多再发 3 张；不做签到
+    # 每自然日分享拉新有效点击最多再发 300 算力币；不做签到
     share_daily_bonus_limit: int = 3
     max_works_per_creator: int = 3
     # 每次投票或改投都要带评语，去空白后至少 8 字

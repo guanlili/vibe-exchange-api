@@ -836,7 +836,7 @@ function Risk({ isOwner }: { isOwner: boolean }) {
           <li key={row.investmentId}>
             <div>
               <b>
-                {row.workId} · {row.amount} 票
+                {row.workId} · {row.amount} 算力币
               </b>
               <small>
                 {row.accountId} · {row.flags.join(" / ")} · {row.status}
@@ -982,7 +982,7 @@ function Users() {
           <li key={row.accountId}>
             <div>
               <b>
-                {row.nickname} · {row.balance} 票
+                {row.nickname} · {row.balance} 算力币
                 {row.status === "frozen" && " · 已冻结"}
                 <em className={styles.idtag} data-id={row.identity}>
                   {IDENTITY_LABEL[row.identity]}
@@ -1322,7 +1322,7 @@ function GrantParams() {
       <h2>发钞与挂牌</h2>
       {note && <p className={styles.note}>{note}</p>}
       <p className={styles.hint}>
-        每张固定 {params.noteValue} 票，不可改（历史票与结算口径已写死）；
+        每次注资固定 {params.noteValue} 算力币（= {params.noteValue} 票），不可改（历史票与结算口径已写死）；
         张数按自然日计算，{params.overridden ? "当前有后台覆盖值" : "当前全用 env 默认值"}。
       </p>
       <div className={styles.row}>

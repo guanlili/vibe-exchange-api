@@ -64,7 +64,7 @@ class AccountRecord(BaseModel):
     accountId: str
     nickname: str
     avatarUrl: str | None = None
-    # 百元大钞余额，单位元（1 张 = 100 元 = 100 票）
+    # 算力币余额（1 算力币 = 1 票；一次注资 100 算力币起）
     balance: int = 0
     reallocationsUsed: int = 0
     createdAt: str

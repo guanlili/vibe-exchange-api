@@ -31,8 +31,8 @@ logger = logging.getLogger("vibe.api")
 
 DESCRIPTION = (
     "LinkGen 主站负责账号与会话，本服务只做活动能力："
-    "挂牌、百元大钞投票、改投、评语、分享发钞、榜单与结算。"
-    "百元大钞只计票，TokenPay 算力另算，两者不混账。"
+    "挂牌、算力币注资、改投、评语、邀请发币、榜单与结算。"
+    "算力币只计票，TokenPay 算力另算，两者不混账。"
 )
 
 DEFAULT_ORIGINS = (

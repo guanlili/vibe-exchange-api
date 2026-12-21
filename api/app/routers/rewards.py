@@ -39,7 +39,7 @@ router = APIRouter(
 def create_share_intent(account: AccountDep, ctx: CtxDep) -> Envelope[ShareIntentResult]:
     """一次性邀请链接。
 
-    老实现是「分享凭证 + 自己点核销发钞」：点一下按钮就领 3 张，跟有没有人真的
+    老实现是「分享凭证 + 自己点核销发币」：点一下按钮就领 300 算力币，跟有没有人真的
     被邀请没关系，等于把发钞口敞开。现在改成「邀请链接 + 好友注册后双向发钞」
     （口径见 `domain/invite.py`），这里只负责第一次记下生成时间，之后永远回同一链接。
     """
@@ -80,7 +80,7 @@ def claim_share(
 ) -> Envelope[ShareClaimResult]:
     """老入口保留，只为让还开着旧页面的用户拿到一句人话，而不是 404。
 
-    邀请奖励现在由「好友注册」触发，双方各 3 张、自动入账，不需要自己点核销。
+    邀请奖励现在由「好友注册」触发，双方各 300 算力币、自动入账，不需要自己点核销。
     """
     store.add_event(
         account.accountId,

@@ -35,7 +35,7 @@ export function AuthPanel() {
           当前余额：<b><Amount value={wallet.data?.balance ?? 0} /></b>　·　已投 {wallet.data?.investedWorks ?? 0} 件作品
         </p>
         <p>改投次数：{wallet.data?.reallocationsUsed ?? 0} / {wallet.data?.reallocationLimit ?? 3}</p>
-        <p>演示身份进入活动时获得 3 张百元大钞；百元票只计票、不折现。</p>
+        <p>演示身份进入活动时获得 300 算力币；算力币只计票、不折现。</p>
         <p>浏览器演示不发放分享奖励、不连接主站账号。所有互动仅在当前页面内存中生效，刷新后重置。</p>
         <div className="actions">
           <button
@@ -57,7 +57,7 @@ export function AuthPanel() {
 
   return (
     <Dialog title="登录活动">
-      <p>用邮箱和密码登录，或者直接注册一个。每个账号开局 3 张 × 100 票。</p>
+      <p>用邮箱和密码登录，或者直接注册一个。每个账号开局 300 算力币。</p>
       <AccountForm onDone={() => open("")} />
       {error && <p role="alert">{error}</p>}
       <div className="actions">

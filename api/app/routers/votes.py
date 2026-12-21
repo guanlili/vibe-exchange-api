@@ -72,7 +72,7 @@ def _wallet(account_id: str, balance: int, reallocations_used: int) -> Wallet:
 @router.post(
     "/works/{workId}/investments",
     response_model=Envelope[InvestResult],
-    summary="注资（1 张 = 100 票，须 ≥8 字评语）",
+    summary="注资（每次 100 算力币，须 ≥8 字评语）",
 )
 def invest(
     workId: str,
@@ -212,7 +212,7 @@ LEDGER_LABELS = {
 }
 
 
-@router.get("/wallet/ledger", response_model=Envelope[WalletLedger], summary="百元大钞流水")
+@router.get("/wallet/ledger", response_model=Envelope[WalletLedger], summary="算力币流水")
 def wallet_ledger(
     account: AccountDep,
     limit: Annotated[int, Query(ge=1, le=200, description="条数")] = 50,

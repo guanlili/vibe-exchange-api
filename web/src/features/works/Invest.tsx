@@ -162,7 +162,7 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
           {!signedIn && (
             <div className={styles.invite}>
               <p>
-                <b>尚未进入</b>　{demoMode ? "进入演示身份即可使用 3 张百元大钞。" : "登录主站后即可参加活动。"}
+                <b>尚未进入</b>　{demoMode ? "进入演示身份即可使用 300 算力币。" : "登录主站后即可参加活动。"}
               </p>
               <button
                 type="button"
@@ -176,7 +176,7 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
             </div>
           )}
           <label>
-            投票金额 · 每张 100，可投任意张数，不可自投
+            注资金额 · 每次 100 算力币起、按 100 递增，不可自投
             <input
               type="number"
             min="100"

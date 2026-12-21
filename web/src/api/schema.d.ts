@@ -74,7 +74,7 @@ export interface paths {
          * @description 典型场景：先本地注册投了票，后来用主站账号登录。
          *
          *     处理原则：**保留当前 uid**（免得刚发的 token 失效），把同一个主站身份下的旧账号
-         *     合并进来——持仓、投票、评语、发钞记录全迁移，余额只保留一份初始 3 张。
+         *     合并进来——持仓、投票、评语、发币记录全迁移，余额只保留一份初始 300 算力币。
          */
         post: operations["bindIdentity"];
         delete?: never;
@@ -132,7 +132,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 活动内注册（领 3 张） */
+        /** 活动内注册（领 300 算力币） */
         post: operations["registerAccount"];
         delete?: never;
         options?: never;
@@ -347,7 +347,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 注资（1 张 = 100 票，须 ≥8 字评语） */
+        /** 注资（每次 100 算力币，须 ≥8 字评语） */
         post: operations["invest"];
         delete?: never;
         options?: never;
@@ -379,7 +379,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 百元大钞流水 */
+        /** 算力币流水 */
         get: operations["walletLedger"];
         put?: never;
         post?: never;
@@ -436,7 +436,7 @@ export interface paths {
          * 生成专属邀请链接（每个账号只生成一次）
          * @description 一次性邀请链接。
          *
-         *     老实现是「分享凭证 + 自己点核销发钞」：点一下按钮就领 3 张，跟有没有人真的
+         *     老实现是「分享凭证 + 自己点核销发币」：点一下按钮就领 300 算力币，跟有没有人真的
          *     被邀请没关系，等于把发钞口敞开。现在改成「邀请链接 + 好友注册后双向发钞」
          *     （口径见 `domain/invite.py`），这里只负责第一次记下生成时间，之后永远回同一链接。
          */
@@ -460,7 +460,7 @@ export interface paths {
          * （已下线）分享凭证核销
          * @description 老入口保留，只为让还开着旧页面的用户拿到一句人话，而不是 404。
          *
-         *     邀请奖励现在由「好友注册」触发，双方各 3 张、自动入账，不需要自己点核销。
+         *     邀请奖励现在由「好友注册」触发，双方各 300 算力币、自动入账，不需要自己点核销。
          */
         post: operations["claimShare"];
         delete?: never;
@@ -2732,7 +2732,7 @@ export interface components {
             initialNotes: number;
             /**
              * Notevalue
-             * @description 每张票数，活动期固定不可改
+             * @description 每次注资金额（算力币），活动期固定不可改
              */
             noteValue: number;
             /**

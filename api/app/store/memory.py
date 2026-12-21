@@ -163,7 +163,7 @@ class Store:
                     "grant.initial",
                     record.balance,
                     record.balance,
-                    memo=f"登录即领 {record.balance // event_config.note_value} 张百元大钞",
+                    memo=f"登录即领 {record.balance} 算力币",
                 )
         else:
             if nickname and record.nickname != nickname:

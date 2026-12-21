@@ -134,7 +134,7 @@ def _apply_invite(account: AccountRecord, raw_code: str, ctx: CtxDep) -> int:
 
     - 邀请码认不出/不存在 → 当作没带，注册照常
     - 自己邀自己、邀请人已被冻结 → 归因无效
-    - 只在投票期发奖励：开盘前本来就白拿初始 3 张，邀请再叠加等于提前抢跑
+    - 只在投票期发奖励：开盘前本来就白拿 300 算力币，邀请再叠加等于提前抢跑
     - 邀请人当天领满（默认 20 次）→ 仍然记下归因，只是不再给他加票
     """
     code = invite_domain.normalize(raw_code)
@@ -331,7 +331,7 @@ def bind_identity(payload: BindRequest, account: AccountDep, ctx: CtxDep) -> Env
     """典型场景：先本地注册投了票，后来用主站账号登录。
 
     处理原则：**保留当前 uid**（免得刚发的 token 失效），把同一个主站身份下的旧账号
-    合并进来——持仓、投票、评语、发钞记录全迁移，余额只保留一份初始 3 张。
+    合并进来——持仓、投票、评语、发币记录全迁移，余额只保留一份初始 300 算力币。
     """
     limiter.hit("auth", account_id=account.accountId, ip_hash=ctx.ipHash)
     identity = sso.verify_ticket(payload.ticket)
@@ -471,7 +471,7 @@ def reset_password(payload: ResetPasswordRequest, ctx: CtxDep) -> Envelope[Sessi
     return Envelope(data=_session(store.account(account.accountId)))
 
 
-@router.post("/auth/register", response_model=Envelope[Session], summary="活动内注册（领 3 张）")
+@router.post("/auth/register", response_model=Envelope[Session], summary="活动内注册（领 300 算力币）")
 def register(payload: RegisterRequest, ctx: CtxDep) -> Envelope[Session]:
     limiter.hit("auth", account_id=None, ip_hash=ctx.ipHash)
     if identity_mode() == "sso":

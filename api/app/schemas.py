@@ -802,7 +802,7 @@ class EventParamsOut(BaseModel):
     """发钞与挂牌参数：env 默认 + 后台覆盖后的实际值。"""
 
     initialNotes: int = Field(description="新用户登录即领张数")
-    noteValue: int = Field(description="每张票数，活动期固定不可改")
+    noteValue: int = Field(description="每次注资金额（算力币），活动期固定不可改")
     shareDailyLimit: int = Field(description="每日分享奖励上限（张）")
     submitUntil: str = Field(description="作品挂牌截止时间")
     overridden: bool = Field(description="是否有后台覆盖")

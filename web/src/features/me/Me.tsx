@@ -302,13 +302,13 @@ export function MePage() {
           <div>
             <small>VIBE　/　MY PAGE</small>
             <h1>我的投资</h1>
-            <p>领 3 张百元大钞，投给你看好的作品</p>
+            <p>领 300 算力币，投给你看好的作品</p>
           </div>
         </div>
         <section className="panel" aria-label="登录">
           <h2>先进入活动</h2>
           <p className={styles.hint}>
-            每个账号开局 3 张 × 100 票，同一件作品只能投一次，12 月 28 日锁仓。
+            每个账号开局 300 算力币（1 算力币 = 1 票），同一件作品只能投一次，12 月 28 日锁仓。
           </p>
           <AccountForm title="登录" hint="用邮箱和密码登录；没账号就点「注册」，同一个邮箱只能注册一次。" />
           <div className={styles.actions}>
@@ -348,11 +348,11 @@ export function MePage() {
         <>
           <section className={`panel ${styles.stats}`} aria-label="账户概况">
             <div>
-              <label>可用票</label>
+              <label>可用算力币</label>
               <strong>
                 <Amount value={wallet.data.balance} initial="balance" />
               </strong>
-              <small>{wallet.data.balance / 100} 张</small>
+              <small>= {wallet.data.balance} 票</small>
             </div>
             <div>
               <label>已投作品</label>
@@ -377,7 +377,7 @@ export function MePage() {
             </div>
             {creds?.hasPassword ? (
               <p className={styles.hint}>
-                登录邮箱：<b>{creds.email}</b>　换设备时用它登录，票和持仓都跟着账号走。
+                登录邮箱：<b>{creds.email}</b>　换设备时用它登录，算力币和持仓都跟着账号走。
               </p>
             ) : (
               <p className={styles.hint}>
@@ -642,17 +642,17 @@ export function MePage() {
 
           <section className={`panel ${styles.share}`} aria-label="邀请好友">
             <div className={styles.heading}>
-              <h2>邀请好友得票</h2>
-              <small>双方各 3 张，链接只生成一次</small>
+              <h2>邀请好友得算力币</h2>
+              <small>双方各 300 算力币，链接只生成一次</small>
             </div>
             <p className={styles.hint}>
-              生成你的专属邀请链接发给朋友：朋友点开链接来注册，你和 TA 各得 3
-              张百元大钞（每张 100 票）。
+              生成你的专属邀请链接发给朋友：朋友点开链接来注册，你和 TA 各得 300
+              算力币（1 算力币 = 1 票）。
             </p>
             {report.data?.invitedCount ? (
               <p className={styles.hint}>
                 已有 {report.data.invitedCount} 位朋友通过你的链接注册，共为你带来{" "}
-                {report.data.invitedCount * 3} 张。
+                {report.data.invitedCount * 300} 算力币。
               </p>
             ) : null}
             <div className={styles.actions}>
@@ -732,9 +732,9 @@ export function MePage() {
             )}
           </section>
 
-          <section className={`panel ${styles.ledger}`} aria-label="百元大钞流水">
+          <section className={`panel ${styles.ledger}`} aria-label="算力币流水">
             <div className={styles.heading}>
-              <h2>百元大钞流水</h2>
+              <h2>算力币流水</h2>
               <small>
                 {ledger.data?.items ? `共 ${ledger.data.items.length} 条` : "最近 60 条"}
               </small>

@@ -84,7 +84,7 @@ export function AccountForm({
     : mode === "login"
       ? title
       : mode === "register"
-        ? "注册并领 3 张百元大钞"
+        ? "注册并领 300 算力币"
         : codeSent
           ? "重置密码并登录"
           : "发送验证码";
@@ -187,7 +187,7 @@ export function AccountForm({
       )}
       {mode === "register" && readInviteRef() && (
         <p className={styles.hint}>
-          你是通过朋友的邀请链接进来的：注册成功后你和朋友各得 3 张百元大钞。
+          你是通过朋友的邀请链接进来的：注册成功后你和朋友各得 300 算力币。
         </p>
       )}
       {note && <p className={styles.hint}>{note}</p>}

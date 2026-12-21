@@ -133,7 +133,7 @@ export const browserDemo = {
       throw new Error("尽调批注至少 8 字");
     if (work.authorId === userId) throw new Error("不能给自己的作品注资");
     if (holdings.has(workId)) throw new Error("每件作品只能投一次");
-    if (amount > balance) throw new Error("百元大钞余额不足");
+    if (amount > balance) throw new Error("算力币余额不足");
     if (amount === balance && holdings.size < 1)
       throw new Error("余额花到 0 前，至少要持有 2 件不同作品");
     balance -= amount;
@@ -179,7 +179,7 @@ export const browserDemo = {
           delta: 300,
           balanceAfter: balance,
           workId: null,
-          memo: "演示数据：登录即领 3 张百元大钞",
+          memo: "演示数据：登录即领 300 算力币",
           createdAt: dateNow(),
         },
       ],

@@ -100,11 +100,13 @@ def assert_model_slug(model: str | None) -> None:
 
 def assert_note_amount(amount: int, balance: int) -> None:
     if not isinstance(amount, int) or amount <= 0:
-        raise invalid("票数必须是正整数")
+        raise invalid("注资金额必须是正整数")
     if amount % event_config.note_value != 0:
-        raise invalid(f"每次投票以 1 张为单位，金额必须是 {event_config.note_value} 的整数倍")
+        raise invalid(
+            f"每次注资 {event_config.note_value} 算力币起，金额必须是 {event_config.note_value} 的整数倍"
+        )
     if amount > balance:
-        raise invalid("百元大钞余额不足", "INSUFFICIENT_BALANCE")
+        raise invalid("算力币余额不足", "INSUFFICIENT_BALANCE")
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +181,7 @@ def assert_reallocate(ctx: ReallocateContext) -> None:
         or ctx.amount <= 0
         or ctx.amount % event_config.note_value != 0
     ):
-        raise invalid(f"改投金额必须是 {event_config.note_value} 的整数倍")
+        raise invalid(f"改投金额必须是 {event_config.note_value} 算力币的整数倍")
     if ctx.amount > ctx.from_amount:
         raise invalid("改投金额超过该作品持仓")
     if ctx.to_work_id == ctx.from_work_id:

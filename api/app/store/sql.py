@@ -349,7 +349,7 @@ class SqlStore:
                         delta=row.balance,
                         balance_after=row.balance,
                         work_id=None,
-                        memo=f"登录即领 {row.balance // event_config.note_value} 张百元大钞",
+                        memo=f"登录即领 {row.balance} 算力币",
                         created_at=stamp,
                     )
                 )

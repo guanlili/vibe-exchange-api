@@ -25,7 +25,7 @@ export function Hero() {
         </div>
         <div className="mask">
           <p>
-            带上你的 AI 作品来敲钟，或领 <b>3 张百元大钞</b> 当投资人
+            带上你的 AI 作品来敲钟，或领 <b>300 算力币</b> 当投资人
           </p>
         </div>
         <div className="actions">
@@ -69,11 +69,11 @@ export function Awards() {
         </p>
         {signedIn ? (
           <Link viewTransition className="btn alt" to={hallUrl}>
-            已领 3 张大钞 · 去投资 <Icon name="go" />
+            已领 300 算力币 · 去投资 <Icon name="go" />
           </Link>
         ) : (
           <button className="btn" onClick={() => open("login")}>
-            登录领 3 张大钞 <Icon name="go" />
+            登录领 300 算力币 <Icon name="go" />
           </button>
         )}
       </div>
