@@ -35,6 +35,7 @@ from app import mailer
 from app.domain import identity as identity_domain
 from app.domain import invite as invite_domain
 from app.domain import limits as limits_domain
+from app.domain import nicknames
 from app.config import phase_at
 from app.domain.clock import iso, now
 from app.errors import forbidden, invalid, need_login, rate_limited
@@ -256,7 +257,7 @@ def auth_session(
     )
     flags = assess_registration(device_id=device_id, ip_hash=ctx.ipHash, store=store)
     account = store.ensure_user(
-        nickname=f"投资人{uuid.uuid4().hex[:4]}",
+        nickname=nicknames.pick(store.nickname_taken),
         source="local",
         device_id=device_id,
         ip_hash=ctx.ipHash,
@@ -488,10 +489,11 @@ def register(payload: RegisterRequest, ctx: CtxDep) -> Envelope[Session]:
         if store.user_by_email(email) is not None:
             raise invalid("这个邮箱已经注册过了，直接登录就行", code="EMAIL_TAKEN")
 
+    # 昵称：填了就用填的；没填就随机给个主题词名字，绝不把邮箱前缀公开出去
     nickname = payload.nickname.strip()[:16]
     if not nickname:
-        nickname = email.split("@")[0][:16] if email else ""
-    if len(nickname) < 2:
+        nickname = nicknames.pick(store.nickname_taken)
+    elif len(nickname) < 2:
         raise invalid("昵称至少 2 个字")
 
     device_id = (payload.deviceId or ctx.deviceId or "").strip()[:64] or None

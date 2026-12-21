@@ -241,10 +241,10 @@ def test_touch_user_updates_last_seen(client) -> None:
     assert after.balance == 300
 
 
-@pytest.mark.parametrize("nickname", ["a", " "])
-def test_register_rejects_too_short_nickname(client, nickname) -> None:
+def test_register_rejects_too_short_nickname(client) -> None:
+    """填了但只有 1 个字：拒绝。空/纯空格不走这里，按「没填」随机生成（见 test_nickname）。"""
     limiter.reset()
-    response = client.post(f"{API}/auth/register", json={"nickname": nickname})
+    response = client.post(f"{API}/auth/register", json={"nickname": "a"})
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "INVALID_ARGUMENT"
 

@@ -258,6 +258,12 @@ class Store:
         )
         return invite_domain.Outcome(attributed=True, inviteeNotes=notes, inviterNotes=notes)
 
+    def nickname_taken(self, nickname: str) -> bool:
+        name = (nickname or "").strip()
+        if not name:
+            return False
+        return any(a.nickname == name for a in self.accounts.values())
+
     def accounts_on_device(self, device_id: str) -> set[str]:
         return set(self.devices.get(device_id, set()))
 

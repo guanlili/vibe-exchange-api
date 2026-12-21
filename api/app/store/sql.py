@@ -749,6 +749,16 @@ class SqlStore:
             account_id = row.uid
         return self.account(account_id)
 
+    def nickname_taken(self, nickname: str) -> bool:
+        name = (nickname or "").strip()
+        if not name:
+            return False
+        with db_session() as s:
+            row = s.execute(
+                select(UserRow.uid).where(UserRow.nickname == name).limit(1)
+            ).first()
+        return row is not None
+
     def password_hash(self, uid: str) -> str | None:
         with db_session() as s:
             row = s.get(UserRow, uid)

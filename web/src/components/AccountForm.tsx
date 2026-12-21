@@ -163,7 +163,7 @@ export function AccountForm({
             maxLength={16}
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
-            placeholder="不填就用邮箱前缀"
+            placeholder="不填就随机起个名字，如「竹林观察员」"
           />
         </label>
       )}
