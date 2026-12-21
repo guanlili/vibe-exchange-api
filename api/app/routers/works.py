@@ -38,7 +38,7 @@ from app.schemas import (
     WorkPage,
     WorkReport,
 )
-from app.store import public_status, public_work, store
+from app.store import categories, public_status, public_work, store
 from app.security.context import CtxDep
 from app.security.ratelimit import limiter
 
@@ -48,6 +48,20 @@ router = APIRouter(
     dependencies=[Depends(require_event)],
     responses=ERROR_RESPONSES,
 )
+
+
+def _category_of(raw: str | None) -> str:
+    """分类只认活动既有那几类：作品页的分类筛选、榜单分组都按这份白名单走。
+
+    早先这里没拦，前端「其他」还能填自定义名，结果库里混进「AI 游戏」「办公」
+    「Personal Agent」这类自造分类，筛选点了看不见作品。现在统一回白名单。
+    """
+    value = (raw or "").strip()
+    if not value:
+        return "其他"
+    if value not in categories:
+        raise invalid(f"分类只能是：{'、'.join(categories)}")
+    return value
 
 
 def _normalize(text: str) -> str:
@@ -155,11 +169,12 @@ def create_work(
         raise invalid("作品名太短")
     assert_work_copy(title, payload.description)
     assert_demo_url(payload.demoUrl)
+    category = _category_of(payload.category)
     track, app_url, model_slug = _tokendance(
         track=bool(payload.tokendanceTrack),
         app_url=payload.appUrl,
         model_slug=payload.modelSlug,
-        category=payload.category or "其他",
+        category=category,
     )
 
     mine = store.count_works(author_id=account.accountId)
@@ -173,7 +188,7 @@ def create_work(
         number=store.next_number(),
         title=title,
         description=payload.description.strip(),
-        category=payload.category or "其他",
+        category=category,
         coverUrl=payload.coverUrl,
         demoUrl=payload.demoUrl.strip(),
         videoUrl=payload.videoUrl,
@@ -285,7 +300,7 @@ def edit_work(
     if payload.description is not None:
         record.description = payload.description.strip()
     if payload.category is not None:
-        record.category = payload.category
+        record.category = _category_of(payload.category)
     if payload.coverUrl is not None:
         record.coverUrl = payload.coverUrl
     if payload.videoUrl is not None:

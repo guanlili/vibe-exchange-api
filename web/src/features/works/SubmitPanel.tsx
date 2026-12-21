@@ -14,7 +14,6 @@ type Draft = {
     title: string;
     pitch: string;
     category: string;
-    otherCategory: string;
     tokenPay: boolean;
     tokendanceTrack: boolean;
     appUrl: string;
@@ -119,7 +118,6 @@ export function SubmitPanel() {
       title: "",
       pitch: "",
       category: "",
-      otherCategory: "",
       tokenPay: false,
       tokendanceTrack: false,
       appUrl: "",
@@ -151,8 +149,8 @@ export function SubmitPanel() {
   const pitchLength = Array.from(fields.pitch.trim()).length;
   const coverReady = !!cover?.url;
   const demoReady = /^https:\/\/.+/.test(demoLink.trim());
-  const category =
-    fields.category === "其他" ? fields.otherCategory.trim() : fields.category;
+  // 分类只能是活动既有那几类；「其他」也不再让填自定义名，否则库里会混进自造分类
+  const category = fields.category;
   const tokenPay = fields.category !== "视频" && fields.tokenPay;
   // 观猹赛道：视频类没有可调用的 AI 交互，后端也会拒；前端直接不给选
   const canTrack = fields.category !== "视频";
@@ -166,7 +164,6 @@ export function SubmitPanel() {
     fields.title.trim().length >= 2 &&
     pitchLength >= 8 &&
     categories.includes(fields.category) &&
-    (fields.category !== "其他" || fields.otherCategory.trim().length >= 2) &&
     coverReady &&
     demoReady &&
     trackReady;
@@ -384,16 +381,6 @@ export function SubmitPanel() {
               </button>
             ))}
           </div>
-          {fields.category === "其他" && (
-            <input
-              required
-              minLength={2}
-              maxLength={20}
-              value={fields.otherCategory}
-              onChange={(e) => set({ otherCategory: e.target.value })}
-              placeholder="填写自定义分类"
-            />
-          )}
         </label>
 
         <label className={styles.section}>

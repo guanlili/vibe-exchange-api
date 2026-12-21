@@ -39,7 +39,7 @@ def work(**over) -> WorkRecord:
         "workId": "w-1",
         "number": "VIBE-001",
         "title": "猫猫驾驶舱",
-        "category": "AI 游戏",
+        "category": "游戏",
         "demoUrl": "https://example.com",
         "author": "阿木",
         "authorId": "creator-1",

@@ -224,6 +224,48 @@ def test_create_work_rejects_non_http_demo_url(client) -> None:
     assert response.json()["error"]["code"] == "DEMO_URL_INVALID"
 
 
+def test_category_must_be_one_of_preset(client) -> None:
+    """分类只认活动既有那几类：自造分类（「AI 游戏」「办公」）以前能落库，
+    导致大厅按分类筛选点了看不见作品，现在必须 400。"""
+    bad = client.post(
+        f"{API}/works",
+        headers=auth("creator-cat"),
+        json={
+            "title": "自造分类的作品",
+            "description": "用一句话说清楚它解决什么问题。",
+            "category": "AI 游戏",
+            "demoUrl": "https://example.com/cat",
+        },
+    )
+    assert bad.status_code == 400, bad.text
+    assert bad.json()["error"]["code"] == "INVALID_ARGUMENT"
+
+    ok = client.post(
+        f"{API}/works",
+        headers=auth("creator-cat"),
+        json={
+            "title": "正经分类的作品",
+            "description": "用一句话说清楚它解决什么问题。",
+            "category": "音频",
+            "demoUrl": "https://example.com/cat",
+        },
+    )
+    assert ok.status_code == 200, ok.text
+    work_id = ok.json()["data"]["workId"]
+
+    edited = client.put(
+        f"{API}/works/{work_id}",
+        headers=auth("creator-cat"),
+        json={"category": "办公"},
+    )
+    assert edited.status_code == 400, edited.text
+    # 合法分类照常能改，证明拦的是自造名而不是整个编辑口
+    fine = client.put(
+        f"{API}/works/{work_id}", headers=auth("creator-cat"), json={"category": "音频"}
+    )
+    assert fine.status_code == 200, fine.text
+
+
 def test_upload_returns_media_url(client) -> None:
     payload = base64.b64encode(PNG_BYTES).decode()
     response = client.post(
