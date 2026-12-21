@@ -104,11 +104,38 @@ async function drawPoster(work: Work, link: string, cover: HTMLImageElement | nu
   ctx.fillText("VIBE 2026 · 年度小赏", 164, 106);
   ctx.letterSpacing = "0px";
 
-  // 有封面：封面打头；没封面（COS 无 CORS 等）：标题放大上移，别留半屏空
-  let y = cover ? 200 : 300;
+  // 底部二维码组的位置先定好：正文的可用高度要靠它算
+  const qrSize = 210;
+  const qrX = 80;
+  const qrY = H - qrSize - 160;
+
+  // 正文先量尺寸再选起点：没封面时整块在「眉标之下、二维码之上」垂直居中，
+  // 否则短标题+短简介会全挤在顶部、中间空一大片。
+  const titleSize = cover ? 66 : 76;
+  const titleLine = cover ? 88 : 102;
+  const descFont = cover ? 34 : 38;
+  const descLine = cover ? 56 : 62;
+  const desc = (work.description || "").replace(/\s+/g, " ").trim();
+
+  ctx.font = `bold ${titleSize}px Georgia, "Songti SC", "Noto Serif SC", serif`;
+  const titleLines = wrap(ctx, work.title, W - 160, 3);
+  ctx.font = `${descFont}px "PingFang SC", "Microsoft Yahei", sans-serif`;
+  const descLines = wrap(ctx, desc, W - 160, cover ? 4 : 7);
+  const contentH =
+    titleLines.length * titleLine +
+    14 +
+    56 +
+    62 +
+    descLines.length * descLine +
+    (work.tokendanceTrack ? 96 : 0);
+
+  const bodyTop = 300;
+  const bodyBottom = qrY - 90;
+  let y = bodyTop;
   if (cover) {
     const boxW = W - 160;
     const boxH = 440;
+    y = 200;
     ctx.save();
     roundRect(ctx, 80, y, boxW, boxH, 28);
     ctx.clip();
@@ -124,14 +151,28 @@ async function drawPoster(work: Work, link: string, cover: HTMLImageElement | nu
     ctx.fillRect(80, y, boxW, boxH);
     ctx.restore();
     y += boxH + 84;
+  } else {
+    // 内容偏多时不硬居中（会顶到眉标），从最低安全位开始
+    y = Math.max(bodyTop - 40, bodyTop + (bodyBottom - bodyTop - contentH) / 2);
+  }
+
+  // 没封面且正文短时，中部会空出一大块：用超大号作品编号做底纹，把空白兜住
+  const gapTop = y + contentH;
+  if (!cover && qrY - 70 - gapTop > 200) {
+    ctx.save();
+    ctx.globalAlpha = 0.07;
+    ctx.fillStyle = GOLD;
+    ctx.font = 'bold 150px Georgia, "Songti SC", "Noto Serif SC", serif';
+    ctx.textAlign = "center";
+    ctx.fillText(work.number, W / 2, (gapTop + qrY - 70) / 2 + 52);
+    ctx.restore();
+    ctx.textAlign = "left";
   }
 
   // 标题
-  const titleSize = cover ? 66 : 76;
-  const titleLine = cover ? 88 : 102;
   ctx.fillStyle = GOLD;
   ctx.font = `bold ${titleSize}px Georgia, "Songti SC", "Noto Serif SC", serif`;
-  for (const line of wrap(ctx, work.title, W - 160, 3)) {
+  for (const line of titleLines) {
     ctx.fillText(line, 80, y);
     y += titleLine;
   }
@@ -152,12 +193,9 @@ async function drawPoster(work: Work, link: string, cover: HTMLImageElement | nu
   y += 62;
 
   // 一句话：有封面时给底部二维码让位，最多 4 行；无封面时可以用到 7 行
-  const descFont = cover ? 34 : 38;
-  const descLine = cover ? 56 : 62;
   ctx.font = `${descFont}px "PingFang SC", "Microsoft Yahei", sans-serif`;
   ctx.fillStyle = "rgba(255,243,212,0.86)";
-  const desc = (work.description || "").replace(/\s+/g, " ").trim();
-  for (const line of wrap(ctx, desc, W - 160, cover ? 4 : 7)) {
+  for (const line of descLines) {
     ctx.fillText(line, 80, y);
     y += descLine;
   }
@@ -178,9 +216,6 @@ async function drawPoster(work: Work, link: string, cover: HTMLImageElement | nu
   }
 
   // 底部：二维码 + 提示
-  const qrSize = 210;
-  const qrX = 80;
-  const qrY = H - 210 - 160;
   let qr: string | null = null;
   try {
     qr = await QRCode.toDataURL(link, { margin: 0, width: qrSize * 2, errorCorrectionLevel: "M" });
@@ -287,23 +322,24 @@ export function PosterPanel({ work, back }: { work: Work; back: () => void }) {
         </button>
         {error && <p className={styles.note}>{error}</p>}
         {!url && !error && <p className={styles.note}>正在生成海报…</p>}
+        {/* 按钮放图上方：手机一屏看不到图下面的按钮，先给动作再给预览 */}
+        {url && (
+          <div className={styles.actions}>
+            <button className="btn" onClick={() => void save()}>
+              保存到相册
+            </button>
+            <button className="btn alt" onClick={() => void copyText()}>
+              复制文案
+            </button>
+          </div>
+        )}
+        {note && <p className={styles.note}>{note}</p>}
         {url && <img className={styles.poster} src={url} alt={`${work.title} 分享海报`} />}
         {url && (
-          <>
-            <div className={styles.actions}>
-              <button className="btn" onClick={() => void save()}>
-                保存到相册
-              </button>
-              <button className="btn alt" onClick={() => void copyText()}>
-                复制文案
-              </button>
-            </div>
-            <p className={styles.note}>
-              微信不允许网页直接发朋友圈：先保存图片，再打开微信「发现 → 朋友圈 → 从相册选择」发布，
-              顺手贴上复制好的文案。微信内打开时，也可以点右上角「···」分享给朋友或群。
-            </p>
-            {note && <p className={styles.note}>{note}</p>}
-          </>
+          <p className={styles.note}>
+            微信不允许网页直接发朋友圈：先保存图片，再打开微信「发现 → 朋友圈 → 从相册选择」发布，
+            顺手贴上复制好的文案。微信内打开时，也可以点右上角「···」分享给朋友或群。
+          </p>
         )}
       </div>
     </Dialog>
