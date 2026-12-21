@@ -266,7 +266,7 @@ export function SubmitPanel() {
     );
 
   return (
-    <Dialog sheet title="我要挂牌">
+    <Dialog sheet title="我要挂牌" escToClose={false}>
       <section className={styles.preview} aria-label="卡片实时预览">
         <article className="card" style={{ cursor: "default" }}>
           <div

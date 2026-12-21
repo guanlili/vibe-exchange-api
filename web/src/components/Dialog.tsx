@@ -1,30 +1,22 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useNavigation } from "./navigation";
 
-// 记录最近一次文件选择框唤起时间：系统文件框关闭时的 Escape
-// 会连带触发 <dialog> 的取消语义，1.2 秒内忽略它，避免面板被误关。
-const filePick = { at: 0 };
-
 export function Dialog({
   title,
   children,
   sheet = false,
+  escToClose = true,
 }: {
   title: ReactNode;
   children: ReactNode;
   sheet?: boolean;
+  /** 表单面板传 false：里面一填就是几百字，Esc 误触丢草稿的成本太高，只能点 × 关 */
+  escToClose?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { open, drawn } = useNavigation();
   useEffect(() => {
-    const el = ref.current!;
-    el.showModal();
-    const stamp = (e: Event) => {
-      if ((e.target as Element)?.matches?.('input[type="file"]'))
-        filePick.at = Date.now();
-    };
-    document.addEventListener("click", stamp, true);
-    return () => document.removeEventListener("click", stamp, true);
+    ref.current!.showModal();
   }, []);
   return (
     <dialog
@@ -32,8 +24,10 @@ export function Dialog({
       className={"panel" + (sheet ? " sheet" : "") + (drawn ? " shuffled" : "")}
       aria-labelledby="dialogTitle"
       onCancel={(e) => {
+        // 一律拦下 <dialog> 的原生关闭：关不关由我们决定
         e.preventDefault();
-        if (Date.now() - filePick.at < 1200) return;
+        // 选文件时系统对话框关掉的 Escape 也会走到这里，表单面板干脆不认 Esc
+        if (!escToClose) return;
         open("");
       }}
       onClick={(e) => {
