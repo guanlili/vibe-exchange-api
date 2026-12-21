@@ -263,12 +263,15 @@ class ShareClaimResult(BaseModel):
 
 
 class ShareIntentResult(BaseModel):
-    """分享凭证：先生成，再由前端在真实分享后核销。"""
+    """专属邀请链接：每个账号只生成一次，生成后前端按钮置灰。"""
 
-    shareId: str
-    expiresAt: str
-    remainingToday: int
     link: str
+    inviteCode: str
+    # 首次生成时间；再次调用返回同一个值，`alreadyIssued` 区分「这次新生成」还是「早就有了」
+    issuedAt: str
+    alreadyIssued: bool = False
+    # 好友注册后双方各得几张（张数可在 env 调，前端文案直接用这个值）
+    notes: int = 3
 
 
 class ShareClaimRequest(BaseModel):
@@ -295,6 +298,8 @@ class Session(BaseModel):
     balance: int
     # 令牌过期时间（UTC），前端到期前主动续期
     expiresAt: str | None = None
+    # 这次注册/进入是靠邀请链接来的，且奖励已入账：前端拿来提示「你和邀请人各得 N 张」
+    inviteGranted: int = 0
 
 
 class RegisterRequest(BaseModel):
@@ -551,6 +556,10 @@ class InvestorReport(BaseModel):
     investedWorks: int
     inviteCode: str
     link: str
+    # 邀请链接首次生成时间：有值就说明「生成过」，前端按钮置灰；null 表示还没生成
+    linkIssuedAt: str | None = None
+    # 已经通过这个链接注册进来的人数（双向各发 notes 张）
+    invitedCount: int = 0
 
 
 class MyWork(BaseModel):

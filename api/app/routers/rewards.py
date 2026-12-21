@@ -2,21 +2,16 @@
 
 from __future__ import annotations
 
-import uuid
-
 from fastapi import APIRouter, Depends
 
-from app.config import event_config, runtime_flags
-from app.domain import params
+from app.config import runtime_flags
 from app.deps import API_PREFIX, ERROR_RESPONSES, AccountDep, require_event
-from app.domain.clock import iso, now
-from app.domain.rules import ensure_voting
+from app.domain import invite as invite_domain
 from app.errors import conflict, invalid
-from app.models import AuditRecord
 from app.schemas import (
     AwardItem,
-    AwardWork,
     Awards,
+    AwardWork,
     Envelope,
     InvestorReport,
     ShareClaimRequest,
@@ -39,31 +34,38 @@ router = APIRouter(
 @router.post(
     "/share/intents",
     response_model=Envelope[ShareIntentResult],
-    summary="生成分享凭证（24 小时内有效、一次性）",
+    summary="生成专属邀请链接（每个账号只生成一次）",
 )
 def create_share_intent(account: AccountDep, ctx: CtxDep) -> Envelope[ShareIntentResult]:
-    """发钞前置：先拿凭证，真实分享后再核销。
+    """一次性邀请链接。
 
-    原实现是「调一次接口就发一张」，等于把发钞口直接暴露给脚本；
-    现在改成两段式，凭证绑定账号、24 小时过期、只能用一次。
+    老实现是「分享凭证 + 自己点核销发钞」：点一下按钮就领 3 张，跟有没有人真的
+    被邀请没关系，等于把发钞口敞开。现在改成「邀请链接 + 好友注册后双向发钞」
+    （口径见 `domain/invite.py`），这里只负责第一次记下生成时间，之后永远回同一链接。
     """
-    ensure_voting()
     limiter.hit("share", account_id=account.accountId, ip_hash=ctx.ipHash)
 
-    used = store.share_claims_today(account.accountId)
-    if used >= params.share_daily_limit():
-        raise conflict(
-            f"今天邀请奖励已领满 {params.share_daily_limit()} 张", "SHARE_LIMIT"
-        )
+    code = store.invite_code_of(account.accountId)
+    if not code:
+        raise invalid("账号不存在或已失效，生成不了邀请链接", "INVITE_CODE_MISSING")
 
-    intent = store.create_share_intent(account_id=account.accountId, ttl_seconds=24 * 3600)
-    code = f"LG-{account.accountId[-6:].upper()}"
+    issued = store.invite_link_issued_at(account.accountId)
+    already = bool(issued)
+    if not issued:
+        issued = store.mark_invite_link_issued(account.accountId)
+    store.add_event(
+        account.accountId,
+        "invite.link",
+        payload={"alreadyIssued": already},
+        ctx=ctx,
+    )
     return Envelope(
         data=ShareIntentResult(
-            shareId=intent.intentId,
-            expiresAt=intent.expiresAt,
-            remainingToday=params.share_daily_limit() - used,
-            link=f"https://linkgen.cc/vibe/?ref={code[3:]}&act={event_config.event_id}",
+            link=invite_domain.link_for(code),
+            inviteCode=code,
+            issuedAt=issued,
+            alreadyIssued=already,
+            notes=invite_domain.invite_notes(),
         )
     )
 
@@ -71,51 +73,25 @@ def create_share_intent(account: AccountDep, ctx: CtxDep) -> Envelope[ShareInten
 @router.post(
     "/share/claims",
     response_model=Envelope[ShareClaimResult],
-    summary="核销分享凭证发钞（每日最多 +3 张）",
+    summary="（已下线）分享凭证核销",
 )
 def claim_share(
     payload: ShareClaimRequest, account: AccountDep, ctx: CtxDep
 ) -> Envelope[ShareClaimResult]:
-    ensure_voting()
-    limiter.hit("share", account_id=account.accountId, ip_hash=ctx.ipHash)
+    """老入口保留，只为让还开着旧页面的用户拿到一句人话，而不是 404。
 
-    used = store.share_claims_today(account.accountId)
-    if used >= params.share_daily_limit():
-        raise conflict(
-            f"今天邀请奖励已领满 {params.share_daily_limit()} 张", "SHARE_LIMIT"
-        )
-
-    intent = store.redeem_share_intent(payload.shareId.strip(), account.accountId)
-    if intent is None:
-        raise invalid("邀请凭证无效、已使用或已过期", "SHARE_INTENT_INVALID")
-
-    balance = store.claim_share_atomic(account.accountId, limit=params.share_daily_limit())
-    if balance is None:
-        raise conflict(
-            f"今天邀请奖励已领满 {params.share_daily_limit()} 张", "SHARE_LIMIT"
-        )
-    store.add_event(account.accountId, "share.claim", payload={"intentId": intent.intentId}, ctx=ctx)
-    store.add_audit(
-        AuditRecord(
-            auditId=str(uuid.uuid4()),
-            action="share.claim",
-            actorId=account.accountId,
-            target=intent.intentId,
-            outcome="ok",
-            ipHash=ctx.ipHash,
-            deviceId=ctx.deviceId,
-            userAgent=ctx.userAgent,
-            requestId=ctx.requestId,
-            createdAt=iso(now()),
-        )
+    邀请奖励现在由「好友注册」触发，双方各 3 张、自动入账，不需要自己点核销。
+    """
+    store.add_event(
+        account.accountId,
+        "share.claim.retired",
+        payload={"shareId": payload.shareId[:64]},
+        ctx=ctx,
     )
-    return Envelope(
-        data=ShareClaimResult(
-            granted=1,
-            todayGranted=store.share_claims_today(account.accountId),
-            dailyLimit=params.share_daily_limit(),
-            balance=balance,
-        )
+    raise conflict(
+        "邀请奖励改成好友注册后自动发放：好友通过你的链接注册，你们各得 "
+        f"{invite_domain.invite_notes()} 张",
+        "SHARE_CLAIM_RETIRED",
     )
 
 
@@ -158,11 +134,13 @@ def get_awards() -> Envelope[Awards]:
 
 @router.get("/investor-report", response_model=Envelope[InvestorReport], summary="投资人的邀请码与战绩")
 def investor_report(account: AccountDep) -> Envelope[InvestorReport]:
-    code = f"LG-{account.accountId[-6:].upper()}"
+    code = store.invite_code_of(account.accountId)
     return Envelope(
         data=InvestorReport(
             investedWorks=store.distinct_holdings(account.accountId),
             inviteCode=code,
-            link=f"https://linkgen.cc/vibe/?ref={code[3:]}&act={event_config.event_id}",
+            link=invite_domain.link_for(code),
+            linkIssuedAt=store.invite_link_issued_at(account.accountId),
+            invitedCount=store.invited_count(account.accountId),
         )
     )

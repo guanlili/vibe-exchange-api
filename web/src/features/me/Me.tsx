@@ -30,7 +30,7 @@ const PAY_STATUS: Record<string, string> = {
 
 const QUOTA_PERIOD: Record<string, string> = { month: "月", day: "日", week: "周" };
 
-/** 我的：票、投出去的钱、分享领票、邀请码。活动里用户真正会回来刷的就是这一页。 */
+/** 我的：票、投出去的钱、邀请好友、邀请码。活动里用户真正会回来刷的就是这一页。 */
 export function MePage() {
   const { signedIn, nickname, userId } = useAuth();
   const cache = useQueryClient();
@@ -53,12 +53,6 @@ export function MePage() {
   const report = useQuery({
     queryKey: ["investorReport"],
     queryFn: api.investorReport,
-    enabled: signedIn,
-    retry: false,
-  });
-  const market = useQuery({
-    queryKey: ["market"],
-    queryFn: api.market,
     enabled: signedIn,
     retry: false,
   });
@@ -227,23 +221,18 @@ export function MePage() {
     };
   }, [signedIn]);
 
-  // 开盘前和锁仓后后端都不发钞，这里直接把入口说明白，别让人点出一个 409
-  const phase = market.data?.phase;
-  const shareOpen = !phase || phase === "voting";
-  const intent = useMutation({ mutationFn: () => api.shareIntent() });
-  const claim = useMutation({
-    mutationFn: (shareId: string) => api.shareClaim(shareId),
+  // 邀请链接每个账号只生成一次，生成后按钮置灰；发钞由「好友注册」触发，没有自己领这一步
+  const intent = useMutation({
+    mutationFn: () => api.shareIntent(),
     onSuccess: (data) => {
-      setShareResult(
-        data.granted
-          ? `已入账 ${data.granted} 张（今日第 ${data.todayGranted}/${data.dailyLimit} 次）`
-          : `今日 ${data.dailyLimit} 次已领完，明天再来`,
-      );
-      for (const key of [["wallet"], ["investorReport"]])
-        void cache.invalidateQueries({ queryKey: key });
+      setShareResult(data.alreadyIssued ? "链接早就生成好了，直接复制发出去就行" : "");
+      void copy(data.link, "link");
+      void cache.invalidateQueries({ queryKey: ["investorReport"] });
     },
     onError: (e: Error) => setShareResult(e.message),
   });
+  const issued = Boolean(report.data?.linkIssuedAt || intent.data?.issuedAt);
+  const inviteLink = issued ? intent.data?.link || report.data?.link || "" : "";
 
   async function enter() {
     if (entering) return;
@@ -651,62 +640,44 @@ export function MePage() {
             )}
           </section>
 
-          <section className={`panel ${styles.share}`} aria-label="邀请领票">
+          <section className={`panel ${styles.share}`} aria-label="邀请好友">
             <div className={styles.heading}>
               <h2>邀请好友得票</h2>
-              <small>每日最多 3 张，每张 100 票</small>
+              <small>双方各 3 张，链接只生成一次</small>
             </div>
             <p className={styles.hint}>
-              把你的专属邀请链接发给朋友，朋友点开就算一次有效邀请，当天最多领 3 次。
+              生成你的专属邀请链接发给朋友：朋友点开链接来注册，你和 TA 各得 3
+              张百元大钞（每张 100 票）。
             </p>
-            {!shareOpen && (
+            {report.data?.invitedCount ? (
               <p className={styles.hint}>
-                {phase === "before_open"
-                  ? "活动 12 月 21 日开盘后才能邀请领票。"
-                  : "已封榜锁仓，不能再领票。"}
+                已有 {report.data.invitedCount} 位朋友通过你的链接注册，共为你带来{" "}
+                {report.data.invitedCount * 3} 张。
               </p>
-            )}
+            ) : null}
             <div className={styles.actions}>
               <button
                 className="btn"
-                disabled={intent.isPending || !shareOpen}
-                onClick={() =>
-                  intent.mutate(undefined, {
-                    onSuccess: (data) => {
-                      setShareResult("");
-                      void copy(data.link, "link");
-                    },
-                    onError: (e: Error) => setShareResult(e.message),
-                  })
-                }
+                disabled={intent.isPending || issued}
+                onClick={() => intent.mutate()}
               >
-                {intent.isPending ? "生成中…" : "生成邀请链接"}
+                {intent.isPending ? "生成中…" : issued ? "已生成邀请链接" : "生成邀请链接"}
               </button>
-              {intent.data && (
-                <button
-                  className="btn alt"
-                  disabled={claim.isPending || !intent.data.remainingToday}
-                  onClick={() => claim.mutate(intent.data!.shareId)}
-                >
-                  {claim.isPending ? "领取中…" : "我已完成邀请，领票"}
-                </button>
-              )}
             </div>
-            {intent.data && (
+            {inviteLink && (
               <p className={styles.link}>
-                <code>{intent.data.link}</code>
-                <button onClick={() => void copy(intent.data!.link, "link")}>
+                <code>{inviteLink}</code>
+                <button onClick={() => void copy(inviteLink, "link")}>
                   {copied === "link" ? "已复制" : "复制"}
                 </button>
-                <span>今日还可领 {intent.data.remainingToday} 次</span>
               </p>
             )}
             {shareResult && <p className={styles.error}>{shareResult}</p>}
-            {report.data && (
+            {report.data?.inviteCode && (
               <p className={styles.link}>
                 <span>邀请码 {report.data.inviteCode}</span>
                 <button onClick={() => void copy(report.data!.inviteCode, "invite")}>
-                  {copied === "invite" ? "已复制" : "复制邀请链接"}
+                  {copied === "invite" ? "已复制" : "复制邀请码"}
                 </button>
               </p>
             )}

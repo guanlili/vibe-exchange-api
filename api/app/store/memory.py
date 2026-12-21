@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime, timedelta
 
 from app.config import beijing_day, event_config
+from app.domain import invite as invite_domain
 from app.domain.clock import iso, now
 from app.errors import conflict, invalid
 from app.models import (
@@ -75,6 +76,10 @@ class Store:
         self.feed: list[FeedRecord] = []
         self.share_claims: list[ShareClaimRecord] = []
         self.share_intents: dict[str, ShareIntentRecord] = {}
+        # 邀请好友：uid → 邀请码 / 被谁邀请 / 邀请链接首次生成时间
+        self.invite_codes: dict[str, str] = {}
+        self.invited_by: dict[str, str] = {}
+        self.invite_issued: dict[str, str] = {}
         self.audit: list[AuditRecord] = []
         # 设备指纹 → 账号集合，用于查「一台设备开了几个号」
         self.devices: dict[str, set[str]] = {}
@@ -169,6 +174,89 @@ class Store:
                 record.deviceId = device_id
                 self.devices.setdefault(device_id, set()).add(account_id)
         return record
+
+    # —— 邀请好友 ——
+
+    def invite_code_of(self, uid: str) -> str:
+        code = self.invite_codes.get(uid)
+        if code:
+            return code
+        if uid not in self.accounts:
+            return ""
+        taken = set(self.invite_codes.values())
+        while True:
+            code = invite_domain.new_code()
+            if code not in taken:
+                break
+        self.invite_codes[uid] = code
+        return code
+
+    def account_id_by_invite_code(self, code: str) -> str | None:
+        if not code:
+            return None
+        for uid, known in self.invite_codes.items():
+            if known == code:
+                return uid
+        return None
+
+    def invite_link_issued_at(self, uid: str) -> str | None:
+        return self.invite_issued.get(uid)
+
+    def mark_invite_link_issued(self, uid: str) -> str:
+        stamp = self.invite_issued.get(uid)
+        if stamp:
+            return stamp
+        stamp = iso(now())
+        self.invite_issued[uid] = stamp
+        return stamp
+
+    def invited_count(self, uid: str) -> int:
+        return sum(1 for inviter in self.invited_by.values() if inviter == uid)
+
+    def grant_invite_reward(
+        self, *, inviter_id: str, invitee_id: str, notes: int, day_limit: int
+    ) -> invite_domain.Outcome:
+        invitee = self.accounts.get(invitee_id)
+        inviter = self.accounts.get(inviter_id)
+        if invitee is None or inviter is None:
+            return invite_domain.Outcome(attributed=False)
+        if invitee_id == inviter_id or invitee_id in self.invited_by:
+            return invite_domain.Outcome(attributed=False)
+        if inviter.status != "active":
+            return invite_domain.Outcome(attributed=False)
+        self.invited_by[invitee_id] = inviter_id
+        amount = max(0, notes) * event_config.note_value
+        if amount <= 0:
+            return invite_domain.Outcome(attributed=True)
+        invitee.balance += amount
+        self.add_ledger(
+            invitee_id,
+            "grant.invite.invitee",
+            amount,
+            invitee.balance,
+            memo=f"受邀注册奖励 {notes} 张",
+        )
+        day = beijing_day(now())
+        used = sum(
+            1
+            for row in self.ledger
+            if row.uid == inviter_id
+            and row.kind == "grant.invite.inviter"
+            and row.createdAt.startswith(day)
+        )
+        if used >= day_limit:
+            return invite_domain.Outcome(
+                attributed=True, inviteeNotes=notes, inviterNotes=0, inviterCapped=True
+            )
+        inviter.balance += amount
+        self.add_ledger(
+            inviter_id,
+            "grant.invite.inviter",
+            amount,
+            inviter.balance,
+            memo=f"邀请好友注册奖励 {notes} 张（今日第 {used + 1} 次）",
+        )
+        return invite_domain.Outcome(attributed=True, inviteeNotes=notes, inviterNotes=notes)
 
     def accounts_on_device(self, device_id: str) -> set[str]:
         return set(self.devices.get(device_id, set()))

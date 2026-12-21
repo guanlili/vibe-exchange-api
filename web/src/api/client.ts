@@ -2,6 +2,7 @@ import createClient from "openapi-fetch";
 import type { components, paths, operations } from "./schema";
 import { signIn } from "../components/auth";
 import { newId } from "./ids";
+import { clearInviteRef, readInviteRef } from "./invite";
 
 // 不是每个 200 都带 JSON 体（比如结算导出的 CSV 就是裸 Response），
 // 所以先取出 200 的 content，取不到就退化成 never，避免整片类型被拖垮
@@ -97,6 +98,8 @@ export type Session = {
   userId: string;
   nickname: string;
   balance: number;
+  /** 这次是靠邀请链接来的，且双向奖励已入账：值是「我拿到了几张」 */
+  inviteGranted?: number;
 };
 /** 一键进入活动：带令牌则恢复身份，否则自动创建活动用户 */
 export async function authSession(): Promise<Session> {
@@ -107,16 +110,19 @@ export async function authSession(): Promise<Session> {
   } catch {
     // 忽略存储读取失败
   }
+  const invite = readInviteRef();
   const r = await fetch(`/api/v1/events/${path.eventId}/auth/session`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(invite ? { "x-invite-code": invite } : {}),
     },
     body: JSON.stringify({}),
   });
   const j = await r.json();
   if (!r.ok || !j?.data) throw new Error(j?.error?.message ?? "未能进入活动");
+  if (j.data.inviteGranted) clearInviteRef();
   return j.data;
 }
 async function unwrap<T>(
@@ -335,15 +341,6 @@ export const api = {
     browserDemo
       ? Promise.resolve(browserDemo.shareIntent())
       : unwrap(client.POST(`${base}/share/intents`, { params: { path } })),
-  shareClaim: (shareId: string) =>
-    browserDemo
-      ? Promise.resolve(browserDemo.shareClaim(shareId))
-      : unwrap(
-          client.POST(`${base}/share/claims`, {
-            params: { path },
-            body: { shareId },
-          }),
-        ),
   uploadAsset: async (data: string, type: string) => {
     if (browserDemo) return browserDemo.uploadAsset(data, type);
     // 这条走裸 fetch（body 太大，不走 openapi-fetch），但令牌必须自己带上：

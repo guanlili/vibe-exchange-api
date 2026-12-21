@@ -7,6 +7,7 @@ import {
   resetPassword,
   applySession,
 } from "../api/account";
+import { readInviteRef } from "../api/invite";
 import styles from "./AccountForm.module.css";
 
 type Mode = "login" | "register" | "forgot";
@@ -65,6 +66,9 @@ export function AccountForm({
             : await resetPassword(email.trim(), code.trim(), password);
 
       applySession(session);
+      if (session.inviteGranted) {
+        setNote(`邀请奖励已入账 ${session.inviteGranted} 张，邀请你的朋友也拿到了 ${session.inviteGranted} 张。`);
+      }
       for (const key of [["wallet"], ["investorReport"], ["myWorks"], ["walletLedger"]])
         void cache.invalidateQueries({ queryKey: key });
       onDone?.();
@@ -180,6 +184,11 @@ export function AccountForm({
 
       {mode === "forgot" && !codeSent && (
         <p className={styles.hint}>填注册邮箱，我们发一封带 6 位验证码的信；改完密码直接登录。</p>
+      )}
+      {mode === "register" && readInviteRef() && (
+        <p className={styles.hint}>
+          你是通过朋友的邀请链接进来的：注册成功后你和朋友各得 3 张百元大钞。
+        </p>
       )}
       {note && <p className={styles.hint}>{note}</p>}
       {hint && mode !== "forgot" && <p className={styles.hint}>{hint}</p>}

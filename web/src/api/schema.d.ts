@@ -433,11 +433,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 生成分享凭证（24 小时内有效、一次性）
-         * @description 发钞前置：先拿凭证，真实分享后再核销。
+         * 生成专属邀请链接（每个账号只生成一次）
+         * @description 一次性邀请链接。
          *
-         *     原实现是「调一次接口就发一张」，等于把发钞口直接暴露给脚本；
-         *     现在改成两段式，凭证绑定账号、24 小时过期、只能用一次。
+         *     老实现是「分享凭证 + 自己点核销发钞」：点一下按钮就领 3 张，跟有没有人真的
+         *     被邀请没关系，等于把发钞口敞开。现在改成「邀请链接 + 好友注册后双向发钞」
+         *     （口径见 `domain/invite.py`），这里只负责第一次记下生成时间，之后永远回同一链接。
          */
         post: operations["createShareIntent"];
         delete?: never;
@@ -455,7 +456,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 核销分享凭证发钞（每日最多 +3 张） */
+        /**
+         * （已下线）分享凭证核销
+         * @description 老入口保留，只为让还开着旧页面的用户拿到一句人话，而不是 404。
+         *
+         *     邀请奖励现在由「好友注册」触发，双方各 3 张、自动入账，不需要自己点核销。
+         */
         post: operations["claimShare"];
         delete?: never;
         options?: never;
@@ -2989,6 +2995,13 @@ export interface components {
             inviteCode: string;
             /** Link */
             link: string;
+            /** Linkissuedat */
+            linkIssuedAt?: string | null;
+            /**
+             * Invitedcount
+             * @default 0
+             */
+            invitedCount: number;
         };
         /** InvestorRow */
         InvestorRow: {
@@ -3589,6 +3602,11 @@ export interface components {
             balance: number;
             /** Expiresat */
             expiresAt?: string | null;
+            /**
+             * Invitegranted
+             * @default 0
+             */
+            inviteGranted: number;
         };
         /** Settlement */
         Settlement: {
@@ -3639,17 +3657,25 @@ export interface components {
         };
         /**
          * ShareIntentResult
-         * @description 分享凭证：先生成，再由前端在真实分享后核销。
+         * @description 专属邀请链接：每个账号只生成一次，生成后前端按钮置灰。
          */
         ShareIntentResult: {
-            /** Shareid */
-            shareId: string;
-            /** Expiresat */
-            expiresAt: string;
-            /** Remainingtoday */
-            remainingToday: number;
             /** Link */
             link: string;
+            /** Invitecode */
+            inviteCode: string;
+            /** Issuedat */
+            issuedAt: string;
+            /**
+             * Alreadyissued
+             * @default false
+             */
+            alreadyIssued: boolean;
+            /**
+             * Notes
+             * @default 3
+             */
+            notes: number;
         };
         /**
          * SsoLoginRequest
@@ -4626,6 +4652,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -4714,6 +4741,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -4806,6 +4834,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -4898,6 +4927,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -4990,6 +5020,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -5082,6 +5113,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -5174,6 +5206,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -5266,6 +5299,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -5354,6 +5388,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -5446,6 +5481,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -5890,6 +5926,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
                 "Idempotency-Key"?: string | null;
             };
             path: {
@@ -5983,6 +6020,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -6162,6 +6200,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 workId: string;
@@ -6251,6 +6290,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 workId: string;
@@ -6344,6 +6384,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 workId: string;
@@ -6433,6 +6474,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
                 "Idempotency-Key"?: string | null;
             };
             path: {
@@ -6527,6 +6569,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -6618,6 +6661,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -6706,6 +6750,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
                 "Idempotency-Key"?: string | null;
             };
             path: {
@@ -6799,6 +6844,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
                 "Idempotency-Key"?: string | null;
             };
             path: {
@@ -6893,6 +6939,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -6981,6 +7028,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -7159,6 +7207,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -7333,6 +7382,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -7423,6 +7473,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -7511,6 +7562,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -7693,6 +7745,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -7781,6 +7834,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -7869,6 +7923,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -7961,6 +8016,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 sessionId: string;
@@ -8050,6 +8106,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -8138,6 +8195,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 workId: string;
@@ -8227,6 +8285,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -8319,6 +8378,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -8411,6 +8471,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -8499,6 +8560,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -8591,6 +8653,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -8679,6 +8742,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -8771,6 +8835,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 adminId: string;
@@ -8864,6 +8929,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -8952,6 +9018,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 workId: string;
@@ -9048,6 +9115,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -9136,6 +9204,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 workId: string;
@@ -9229,6 +9298,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 accountId: string;
@@ -9322,6 +9392,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 reviewId: string;
@@ -9415,6 +9486,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -9503,6 +9575,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -9595,6 +9668,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -9683,6 +9757,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -9775,6 +9850,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -9866,6 +9942,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -9952,6 +10029,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 workId: string;
@@ -10043,6 +10121,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -10134,6 +10213,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -10226,6 +10306,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -10319,6 +10400,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -10409,6 +10491,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -10507,6 +10590,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -10604,6 +10688,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -10692,6 +10777,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -10780,6 +10866,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -10873,6 +10960,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -10961,6 +11049,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 investmentId: string;
@@ -11054,6 +11143,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -11142,6 +11232,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -11234,6 +11325,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -11322,6 +11414,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -11414,6 +11507,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -11502,6 +11596,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -11594,6 +11689,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -11682,6 +11778,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -11774,6 +11871,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -11862,6 +11960,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -11954,6 +12053,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -12042,6 +12142,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -12139,6 +12240,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -12229,6 +12331,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -12317,6 +12420,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -12409,6 +12513,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 grantId: string;
@@ -12502,6 +12607,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -12590,6 +12696,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -12678,6 +12785,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -12773,6 +12881,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -12861,6 +12970,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -12953,6 +13063,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -13048,6 +13159,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -13136,6 +13248,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -13228,6 +13341,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -13316,6 +13430,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 batch: string;
@@ -13409,6 +13524,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -13502,6 +13618,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -13590,6 +13707,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -13680,6 +13798,7 @@ export interface operations {
             };
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */
@@ -13768,6 +13887,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 code: string;
@@ -13861,6 +13981,7 @@ export interface operations {
             query?: never;
             header?: {
                 "X-Device-Id"?: string | null;
+                "X-Invite-Code"?: string | null;
             };
             path: {
                 /** @description 活动 id，vibe-2026 */

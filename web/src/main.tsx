@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createHashRouter, RouterProvider, Navigate } from "react-router-dom";
 import { EventPage } from "./EventPage";
+import { captureInviteRef } from "./api/invite";
 import "./styles/theme.css";
 import "./styles/motion.css";
 
@@ -22,6 +23,9 @@ function Pending() {
     </div>
   );
 }
+
+// 邀请链接（`/?ref=CODE`）先存下来：注册/一键进入时后端据此给双方发钞
+captureInviteRef();
 
 const client = new QueryClient({
   defaultOptions: { queries: { staleTime: 60000, retry: 1 } },

@@ -60,6 +60,12 @@ class UserRow(Base):
     # 自建账号：邮箱 + 密码（都用小写归一化）。游客账号这两列是空的，
     # 后面在「我的」里补邮箱密码就升格成正式账号，uid 不变、余额持仓不动。
     email: Mapped[str | None] = mapped_column(String(190), nullable=True)
+    # 邀请好友：invite_code 首次需要时生成（8 位，去掉易混字符），全局唯一；
+    # invited_by 记「被谁邀请来的」，一个号只能归属一次；invite_link_issued_at 记
+    # 邀请链接首次生成时间——链接每个账号只生成一次，生成后前端按钮置灰。
+    invite_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    invited_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    invite_link_issued_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     password_updated_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
     risk_flags: Mapped[list] = mapped_column(JSON, default=list)

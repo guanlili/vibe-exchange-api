@@ -129,7 +129,7 @@ npm run check
 
 - 身份是 HMAC 签名 token（12h 过期），不是可以用字符串冒充的 `dev:<id>`
 - 投票只标记可疑、不当场拦；命中 `DEVICE_CLUSTER` / `COPY_COMMENT` 等信号进 `GET /admin/risk`，可 `POST /admin/investments/{id}/exclude` 一键剔除（钱退回、票移出榜单）
-- 分享发钞两段式：`POST /share/intents` 拿凭证 → `POST /share/claims` 核销，同一张不能重放；**只在投票期放行**（开盘前、锁仓后都 409，否则早注册的人能靠分享提前攒票抢跑）
+- 邀请好友发钞：`POST /share/intents` 生成**一次性**邀请链接（每账号只生成一次，第二次回同一链接）→ 好友点 `?ref=<code>` 来注册，`inviteCode`（或 `X-Invite-Code` 头）自动归因，**邀请人与好友各得 3 张**；同号只归因一次、自己邀自己无效、邀请人每天上限 `VIBE_INVITE_DAILY_LIMIT`（默认 20），**只在投票期发奖**。老的 `POST /share/claims` 自领入口已下线（409 `SHARE_CLAIM_RETIRED`）
 - 内容安全（`api/app/domain/moderation.py`）：评语、作品名、作品介绍挡三类文本——联系方式导流、刷票/代投黑话、粗俗辱骂，命中即 400 `CONTENT_BLOCKED`；作品名限 40 字、介绍限 800 字
 - 限流按动作分类，超限 `429` + `Retry-After`；多 worker 用 `RATE_LIMIT_BACKEND=redis`（compose 已配）
 - 后台每个改状态的写操作都进 `GET /admin/audit`；停牌作品从 `current_settlement()` 里被过滤，结算与导出只算 `listed`
@@ -161,7 +161,7 @@ npm run check
 上线前的全链路演练：
 
 ```bash
-scripts/drill.sh                                        # 投票期：开号→投票→重复投被拦→分享发钞→榜单
+scripts/drill.sh                                        # 投票期：开号→投票→重复投被拦→邀请注册发钞→榜单
 VIBE_CLOCK=2026-12-29T13:00:00+08:00 scripts/drill.sh   # 锁仓期：榜单隐藏但仍可投新票
 ```
 
@@ -197,7 +197,7 @@ VIBE_CLOCK=2026-12-29T13:00:00+08:00 scripts/drill.sh   # 锁仓期：榜单隐�
 | 可疑投票 | 看命中风控信号的投票，一键剔除（票退榜、钱退回） | `GET /admin/risk`、`POST /admin/investments/{id}/exclude` |
 | 用户与封停 | 全部活动账号（来源/余额/已投票数/挂牌数/风控标记），可按**身份**筛（创作者/投资人/双身份/旁观，按行为派生、不锁能力），一键冻结或解冻；只停继续投票、写评语、投稿，已投的票不动 | `GET /admin/users`（`identity=`）、`POST /admin/users/{accountId}/status` |
 | 作品停牌 | 在架作品一键停牌，立刻停止注资、退出榜单与结算（票不退）；复核完恢复回榜 | `GET /admin/works?status=`、`POST /admin/works/{workId}/status` |
-| 活动开关 | 读/改交易开关、放榜、今日快讯；**改四个时间点（开盘/锁仓/截止/放榜）+ 发钞参数（初始张数、每日分享上限、挂牌截止），改完 10 秒内生效、不用重启** | `GET /admin/event`、`PATCH /admin/event`、`GET /admin/window`、`PATCH /admin/window`、`GET /admin/params`、`PATCH /admin/params` |
+| 活动开关 | 读/改交易开关、放榜、今日快讯；**改四个时间点（开盘/锁仓/截止/放榜）+ 发钞参数（初始张数、每日上限、挂牌截止），改完 10 秒内生效、不用重启** | `GET /admin/event`、`PATCH /admin/event`、`GET /admin/window`、`PATCH /admin/window`、`GET /admin/params`、`PATCH /admin/params` |
 | 结算与快照 | 结算比例预览、按奖金池下载 CSV、补打/查看每日快照 | `GET /admin/settlement`、`GET /admin/settlement/export`、`GET/POST /admin/snapshots` |
 | 发奖台账 | 登记奖项/获奖人/奖品形式/凭证号，标记已发或失败，全部落审计 | `GET /admin/awards`、`POST /admin/awards`、`PATCH /admin/awards/{id}` |
 | 播报与评语 | 一键生成午间播报文案（只报作品数与人数，不报票数金额），导出 ≥8 字体验评语做研报 | `GET /admin/broadcast`、`GET /admin/comments/export` |

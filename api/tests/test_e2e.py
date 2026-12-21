@@ -50,15 +50,21 @@ def test_full_event_lifecycle(client) -> None:
     )
     assert comment_only.status_code == 200, comment_only.text
 
-    intent = client.post(f"{API}/share/intents", headers=auth("u-e2e-1"))
-    assert intent.status_code == 200
-    claim = client.post(
-        f"{API}/share/claims",
-        headers=auth("u-e2e-1"),
-        json={"shareId": intent.json()["data"]["shareId"]},
+    # 邀请好友：带邀请码注册的新号与邀请人各得 3 张（u-e2e-1 已投 100 → 200+300）
+    code = client.get(f"{API}/investor-report", headers=auth("u-e2e-1")).json()["data"]["inviteCode"]
+    invitee = client.post(
+        f"{API}/auth/register",
+        headers={"X-Device-Id": "e2e-invitee"},
+        json={
+            "email": "e2e-invitee@example.com",
+            "password": "vibe2026abc",
+            "inviteCode": f"http://test.local/vibe/?ref={code}&act=vibe-2026",
+        },
     )
-    assert claim.status_code == 200
-    assert claim.json()["data"]["balance"] == 300
+    assert invitee.status_code == 200, invitee.text
+    assert invitee.json()["data"]["inviteGranted"] == 3
+    assert invitee.json()["data"]["balance"] == 600
+    assert client.get(f"{API}/wallet", headers=auth("u-e2e-1")).json()["data"]["balance"] == 500
 
     board = client.get(f"{API}/rankings").json()["data"]
     assert board["hidden"] is False

@@ -21,6 +21,7 @@ from sqlalchemy import case, delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app.config import beijing_day, event_config
+from app.domain import invite as invite_domain
 from app.db import engine as db_engine, session as db_session
 from app.db.session import read_only as db_read_only
 from app.db.tables import (
@@ -129,6 +130,11 @@ class SqlStore:
         """
         indexes = [
             # 邮箱唯一（不区分大小写）：只对非空生效，游客账号可以都没有邮箱
+            # 邀请码全局唯一：脚本撞码由数据库兜住，生成时冲突重试
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_users_invite_code"
+            " ON event_users (invite_code) WHERE invite_code IS NOT NULL",
+            # 后台按邀请人查「这个人拉了多少号」，注册归因也要按 invited_by 计数
+            "CREATE INDEX IF NOT EXISTS ix_users_invited_by ON event_users (invited_by)",
             "CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON event_users (LOWER(email))"
             " WHERE email IS NOT NULL",
             # 后台账号邮箱唯一：应用层也查，但数据库这层兜住并发建号
@@ -173,6 +179,9 @@ class SqlStore:
                 "email": "VARCHAR(190)",
                 "password_hash": "VARCHAR(255)",
                 "password_updated_at": "VARCHAR(40)",
+                "invite_code": "VARCHAR(16)",
+                "invited_by": "VARCHAR(64)",
+                "invite_link_issued_at": "VARCHAR(40)",
             },
             "event_works": {
                 "tokendance_track": "BOOLEAN DEFAULT FALSE",
@@ -388,6 +397,137 @@ class SqlStore:
 
     def account_map(self) -> dict[str, AccountRecord]:
         return {record.accountId: record for record in self.list_accounts()}
+
+    # —— 邀请好友 ——
+
+    def invite_code_of(self, uid: str) -> str:
+        """取邀请码，没有就生成一个（唯一索引兜住并发撞码，冲突重试）。"""
+        with db_read_only() as ro:
+            row = ro.get(UserRow, uid)
+            if row is None:
+                return ""
+            if row.invite_code:
+                return str(row.invite_code)
+        for _ in range(6):
+            code = invite_domain.new_code()
+            try:
+                with db_session() as s:
+                    result = s.execute(
+                        update(UserRow)
+                        .where(UserRow.uid == uid, UserRow.invite_code.is_(None))
+                        .values(invite_code=code)
+                        .execution_options(synchronize_session=False)
+                    )
+                    if (result.rowcount or 0) == 1:
+                        return code
+            except IntegrityError:
+                continue  # 撞上别人的码，换一个再来
+            with db_read_only() as ro:
+                row = ro.get(UserRow, uid)
+                if row is not None and row.invite_code:
+                    return str(row.invite_code)
+        return ""
+
+    def account_id_by_invite_code(self, code: str) -> str | None:
+        if not code:
+            return None
+        with db_read_only() as ro:
+            return ro.scalar(select(UserRow.uid).where(UserRow.invite_code == code))
+
+    def invite_link_issued_at(self, uid: str) -> str | None:
+        with db_read_only() as ro:
+            row = ro.get(UserRow, uid)
+            if row is None or not row.invite_link_issued_at:
+                return None
+            return str(row.invite_link_issued_at)
+
+    def mark_invite_link_issued(self, uid: str) -> str:
+        """记下「链接已生成」。只写第一次，之后原样返回首次时间。"""
+        stamp = _now()
+        with db_session() as s:
+            s.execute(
+                update(UserRow)
+                .where(UserRow.uid == uid, UserRow.invite_link_issued_at.is_(None))
+                .values(invite_link_issued_at=stamp)
+                .execution_options(synchronize_session=False)
+            )
+        return self.invite_link_issued_at(uid) or stamp
+
+    def invited_count(self, uid: str) -> int:
+        with db_read_only() as ro:
+            return int(
+                ro.scalar(
+                    select(func.count()).select_from(UserRow).where(UserRow.invited_by == uid)
+                )
+                or 0
+            )
+
+    def grant_invite_reward(
+        self, *, inviter_id: str, invitee_id: str, notes: int, day_limit: int
+    ) -> invite_domain.Outcome:
+        """把新号归因给邀请人并发双向奖励：归因、加钱、写流水在同一个事务里。
+
+        并发下同一个新号只可能被归属一次：锁住被邀请人行再判断 `invited_by`。
+        邀请人的每日上限按流水条数算（`grant.invite.inviter`），超了照旧归因、不再加票。
+        """
+        stamp = _now()
+        day = beijing_day(now())
+        amount = max(0, notes) * event_config.note_value
+        with db_session() as s:
+            invitee = s.get(UserRow, invitee_id, with_for_update=True)
+            if invitee is None or invitee.invited_by or invitee_id == inviter_id:
+                return invite_domain.Outcome(attributed=False)
+            inviter = s.get(UserRow, inviter_id, with_for_update=True)
+            if inviter is None or inviter.status != "active":
+                return invite_domain.Outcome(attributed=False)
+            invitee.invited_by = inviter_id
+            if amount <= 0:
+                return invite_domain.Outcome(attributed=True)
+            invitee.balance = int(invitee.balance) + amount
+            s.add(
+                LedgerRow(
+                    ledger_id=uuid.uuid4().hex,
+                    uid=invitee_id,
+                    kind="grant.invite.invitee",
+                    delta=amount,
+                    balance_after=int(invitee.balance),
+                    work_id=None,
+                    memo=f"受邀注册奖励 {notes} 张（邀请码 {inviter.invite_code or ''}）",
+                    created_at=stamp,
+                )
+            )
+            used = int(
+                s.scalar(
+                    select(func.count())
+                    .select_from(LedgerRow)
+                    .where(
+                        LedgerRow.uid == inviter_id,
+                        LedgerRow.kind == "grant.invite.inviter",
+                        LedgerRow.created_at.like(f"{day}%"),
+                    )
+                )
+                or 0
+            )
+            if used >= day_limit:
+                return invite_domain.Outcome(
+                    attributed=True, inviteeNotes=notes, inviterNotes=0, inviterCapped=True
+                )
+            inviter.balance = int(inviter.balance) + amount
+            s.add(
+                LedgerRow(
+                    ledger_id=uuid.uuid4().hex,
+                    uid=inviter_id,
+                    kind="grant.invite.inviter",
+                    delta=amount,
+                    balance_after=int(inviter.balance),
+                    work_id=None,
+                    memo=f"邀请好友注册奖励 {notes} 张（今日第 {used + 1} 次）",
+                    created_at=stamp,
+                )
+            )
+            return invite_domain.Outcome(
+                attributed=True, inviteeNotes=notes, inviterNotes=notes
+            )
 
     def ensure_user(
         self,

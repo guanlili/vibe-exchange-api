@@ -1,4 +1,5 @@
 import { signIn } from "../components/auth";
+import { clearInviteRef, readInviteRef } from "./invite";
 
 /** 自建账号：邮箱 + 密码。不依赖任何第三方登录。 */
 export type Session = {
@@ -6,6 +7,8 @@ export type Session = {
   userId: string;
   nickname: string;
   balance: number;
+  /** 这次是靠邀请链接来的，且双向奖励已入账：值是「我拿到了几张」 */
+  inviteGranted?: number;
 };
 
 export type Credentials = {
@@ -53,7 +56,13 @@ export function registerAccount(input: {
   password: string;
   nickname?: string;
 }): Promise<Session> {
-  return post<Session>("/auth/register", input);
+  // 点邀请链接进来的新用户：把 ref 换成邀请码一起提交，后端据此给双方各发 3 张
+  return post<Session>("/auth/register", { ...input, inviteCode: readInviteRef() }).then(
+    (session) => {
+      if (session.inviteGranted) clearInviteRef();
+      return session;
+    },
+  );
 }
 
 export function loginAccount(email: string, password: string): Promise<Session> {

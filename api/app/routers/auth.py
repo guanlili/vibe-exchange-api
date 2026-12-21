@@ -33,7 +33,9 @@ from app.deps import (
 )
 from app import mailer
 from app.domain import identity as identity_domain
+from app.domain import invite as invite_domain
 from app.domain import limits as limits_domain
+from app.config import phase_at
 from app.domain.clock import iso, now
 from app.errors import forbidden, invalid, need_login, rate_limited
 from app.models import AccountRecord, AuditRecord
@@ -98,7 +100,7 @@ def _pwd_claim(account_id: str) -> dict[str, str]:
     return {"pwd": hashlib.sha256(stamp.encode()).hexdigest()[:12]}
 
 
-def _session(account: AccountRecord) -> Session:
+def _session(account: AccountRecord, invite_granted: int = 0) -> Session:
     token, expires_at = tokens.issue(
         account.accountId,
         admin=account.accountId == "admin",
@@ -111,6 +113,7 @@ def _session(account: AccountRecord) -> Session:
         nickname=account.nickname,
         balance=account.balance,
         expiresAt=_utc(expires_at),
+        inviteGranted=invite_granted,
     )
 
 
@@ -123,6 +126,55 @@ def _require_invite(code: str) -> None:
     }
     if not code.strip() or code.strip() not in allowed:
         raise forbidden("邀请码无效，请联系活动发起人")
+
+
+def _apply_invite(account: AccountRecord, raw_code: str, ctx: CtxDep) -> int:
+    """新号建好之后：把邀请码归因给邀请人，双方各发 N 张，返回新号拿到的张数。
+
+    - 邀请码认不出/不存在 → 当作没带，注册照常
+    - 自己邀自己、邀请人已被冻结 → 归因无效
+    - 只在投票期发奖励：开盘前本来就白拿初始 3 张，邀请再叠加等于提前抢跑
+    - 邀请人当天领满（默认 20 次）→ 仍然记下归因，只是不再给他加票
+    """
+    code = invite_domain.normalize(raw_code)
+    if not code:
+        return 0
+    inviter_id = store.account_id_by_invite_code(code)
+    if not inviter_id or inviter_id == account.accountId:
+        return 0
+
+    notes = invite_domain.invite_notes() if phase_at(now()) == "voting" else 0
+    outcome = store.grant_invite_reward(
+        inviter_id=inviter_id,
+        invitee_id=account.accountId,
+        notes=notes,
+        day_limit=invite_domain.daily_limit(),
+    )
+    if not outcome.attributed:
+        return 0
+    store.add_event(
+        account.accountId,
+        "invite.attributed",
+        payload={
+            "inviter": inviter_id,
+            "inviteeNotes": outcome.inviteeNotes,
+            "inviterNotes": outcome.inviterNotes,
+            "inviterCapped": outcome.inviterCapped,
+        },
+        ctx=ctx,
+    )
+    _audit(
+        ctx,
+        action="invite.register",
+        actor=account.accountId,
+        target=inviter_id,
+        detail=(
+            f"邀请码 {code}：新号 +{outcome.inviteeNotes} 张、邀请人 "
+            f"+{outcome.inviterNotes} 张"
+            + ("（邀请人已达当日上限）" if outcome.inviterCapped else "")
+        ),
+    )
+    return outcome.inviteeNotes
 
 
 def _audit(ctx: CtxDep, *, action: str, actor: str, target: str | None, detail: str | None) -> None:
@@ -215,6 +267,9 @@ def auth_session(
         )
         store.add_flags(account.accountId, flags)
         account = store.account(account.accountId)
+    invite_granted = _apply_invite(account, ctx.inviteCode or "", ctx)
+    if invite_granted:
+        account = store.account(account.accountId)
     store.add_event(account.accountId, "user.register", payload={"source": "session"}, ctx=ctx)
     _audit(
         ctx,
@@ -223,7 +278,7 @@ def auth_session(
         target=device_id,
         detail="一键进入活动，按设备开本地账号",
     )
-    return Envelope(data=_session(account))
+    return Envelope(data=_session(account, invite_granted))
 
 
 @router.post("/auth/sso", response_model=Envelope[Session], summary="主站票据换活动 token（首次自动开号）")
@@ -468,6 +523,9 @@ def register(payload: RegisterRequest, ctx: CtxDep) -> Envelope[Session]:
     if flags:
         store.add_flags(account.accountId, flags)
         account = store.account(account.accountId)
+    invite_granted = _apply_invite(account, payload.inviteCode or ctx.inviteCode or "", ctx)
+    if invite_granted:
+        account = store.account(account.accountId)
     store.add_event(
         account.accountId,
         "user.register",
@@ -483,7 +541,7 @@ def register(payload: RegisterRequest, ctx: CtxDep) -> Envelope[Session]:
         detail="; ".join(FLAG_LABELS.get(flag, flag) for flag in flags)
         or ("邮箱注册" if email else "活动内注册"),
     )
-    return Envelope(data=_session(account))
+    return Envelope(data=_session(account, invite_granted))
 
 
 @router.post("/auth/login", response_model=Envelope[Session], summary="邮箱密码登录")

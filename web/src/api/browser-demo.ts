@@ -61,7 +61,8 @@ const demoWorks: Work[] = [
 }));
 
 let balance = 300;
-let sharedToday = 0;
+// 邀请链接首次生成时间：null 表示还没生成（按钮可点），有值就置灰
+let issuedAt: string | null = null;
 let reallocationsUsed = 0;
 let newWorkNumber = demoWorks.length;
 const holdings = new Map<string, number>();
@@ -163,7 +164,13 @@ export const browserDemo = {
     };
   },
   investorReport() {
-    return { investedWorks: holdings.size, inviteCode: "DEMO-FRIEND-CLICK" };
+    return {
+      investedWorks: holdings.size,
+      inviteCode: "DEMOFRIEND8",
+      link: `${location.origin}${location.pathname}?ref=DEMOFRIEND8&act=vibe-2026`,
+      linkIssuedAt: issuedAt,
+      invitedCount: 0,
+    };
   },
   wallet,
   // 演示模式的流水与作品状态只做形状对齐，真实数据以服务端为准
@@ -303,21 +310,17 @@ export const browserDemo = {
   },
   // 纯浏览器演示里分享只走本地计数，够点通交互就行
   shareIntent() {
+    // 演示态同样只生成一次：链接长期有效，发钞靠好友注册（真实链路里由后端发）
+    const alreadyIssued = Boolean(issuedAt);
+    const stamp = issuedAt ?? new Date().toISOString();
+    issuedAt = stamp;
     return {
-      shareId: `demo-share-${Date.now()}`,
-      expiresAt: new Date(Date.now() + 30 * 60000).toISOString(),
-      remainingToday: Math.max(0, 3 - sharedToday),
-      link: `${location.origin}${location.pathname}#/?from=demo`,
+      link: `${location.origin}${location.pathname}?ref=DEMOFRIEND8&act=vibe-2026`,
+      inviteCode: "DEMOFRIEND8",
+      issuedAt: stamp,
+      alreadyIssued,
+      notes: 3,
     };
-  },
-  shareClaim(shareId: string) {
-    if (!shareId) throw new Error("邀请凭证无效");
-    const granted = sharedToday < 3 ? 1 : 0;
-    if (granted) {
-      sharedToday += 1;
-      balance += 100;
-    }
-    return { granted, todayGranted: sharedToday, dailyLimit: 3, balance };
   },
   reallocate(body: { fromWorkId: string; toWorkId: string | null; amount: number }) {
     if (reallocationsUsed >= 3) throw new Error("改投次数已用完");

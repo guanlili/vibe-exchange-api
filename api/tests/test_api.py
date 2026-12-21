@@ -151,42 +151,21 @@ def test_single_holding_cannot_reallocate_to_cash(client) -> None:
     assert response.json()["error"]["code"] == "POLICY_DIVERSIFY"
 
 
-def _share_and_claim(client, account: str) -> dict:
-    """分享发钞改成两段式：先拿凭证，再核销。"""
-    intent = client.post(f"{API}/share/intents", headers=auth(account))
-    assert intent.status_code == 200, intent.text
-    share_id = intent.json()["data"]["shareId"]
-    claimed = client.post(
-        f"{API}/share/claims", headers=auth(account), json={"shareId": share_id}
+def test_invite_link_and_retired_share_claim(client) -> None:
+    """发钞口换成「邀请链接 + 好友注册」：链接只生成一次，老的核销入口下线。"""
+    first = client.post(f"{API}/share/intents", headers=auth("u-api-3"))
+    assert first.status_code == 200, first.text
+    assert first.json()["data"]["alreadyIssued"] is False
+    again = client.post(f"{API}/share/intents", headers=auth("u-api-3")).json()["data"]
+    assert again["alreadyIssued"] is True
+
+    retired = client.post(
+        f"{API}/share/claims", headers=auth("u-api-3"), json={"shareId": "stale"}
     )
-    return claimed
-
-
-def test_share_bonus_is_capped_daily(client) -> None:
-    for _ in range(3):
-        response = _share_and_claim(client, "u-api-3")
-        assert response.status_code == 200, response.text
-    blocked = client.post(f"{API}/share/intents", headers=auth("u-api-3"))
-    assert blocked.status_code == 409
-    assert blocked.json()["error"]["code"] == "SHARE_LIMIT"
-
-    # 同一张凭证不能重复核销
-    intent = client.post(f"{API}/share/intents", headers=auth("u-api-7"))
-    share_id = intent.json()["data"]["shareId"]
-    assert (
-        client.post(
-            f"{API}/share/claims", headers=auth("u-api-7"), json={"shareId": share_id}
-        ).status_code
-        == 200
-    )
-    replay = client.post(
-        f"{API}/share/claims", headers=auth("u-api-7"), json={"shareId": share_id}
-    )
-    assert replay.status_code == 400
-    assert replay.json()["error"]["code"] == "SHARE_INTENT_INVALID"
-
+    assert retired.status_code == 409
+    assert retired.json()["error"]["code"] == "SHARE_CLAIM_RETIRED"
     wallet = client.get(f"{API}/wallet", headers=auth("u-api-3")).json()["data"]
-    assert wallet["balance"] == 600  # 300 初始 + 3 张 × 100
+    assert wallet["balance"] == 300  # 只在好友真的注册后才加票
 
 
 def test_rankings_hidden_in_lock_period_but_voting_continues(client) -> None:
@@ -291,9 +270,13 @@ def test_trading_switch_blocks_money_operations(client) -> None:
     assert invested.status_code == 409
     assert invested.json()["error"]["code"] == "EVENT_CLOSED"
 
-    claimed = client.post(f"{API}/share/intents", headers=auth("u-api-8"))
-    assert claimed.status_code == 409
-    assert claimed.json()["error"]["code"] == "EVENT_CLOSED"
+    voted = client.post(
+        f"{API}/works/w-002/investments",
+        headers=auth("u-api-8"),
+        json={"amount": 100, "comment": "关盘之后也不该投得进去"},
+    )
+    assert voted.status_code == 409
+    assert voted.json()["error"]["code"] == "EVENT_CLOSED"
 
 
 def test_session_issues_signed_token(client) -> None:

@@ -200,6 +200,8 @@ def wallet(account: AccountDep) -> Envelope[Wallet]:
 LEDGER_LABELS = {
     "grant.initial": "登录即领",
     "grant.share": "分享奖励",
+    "grant.invite.invitee": "受邀注册奖励",
+    "grant.invite.inviter": "邀请好友奖励",
     "vote": "投资投票",
     "reallocate.out": "改投撤出",
     "reallocate.in": "改投转入",

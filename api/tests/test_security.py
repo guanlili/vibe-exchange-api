@@ -219,11 +219,14 @@ def test_security_headers_are_set(client) -> None:
     assert response.headers["Referrer-Policy"] == "no-referrer"
 
 
-def test_share_intent_belongs_to_issuer(client) -> None:
+def test_retired_share_claim_does_not_pay(client) -> None:
+    """老的两段式发钞下线后：谁来核销都只拿到一句人话，余额不动。"""
     owner = auth("u-share-owner")
     other = auth("u-share-other")
-    intent = client.post(f"{API}/share/intents", headers=owner).json()["data"]["shareId"]
-    stolen = client.post(f"{API}/share/claims", headers=other, json={"shareId": intent})
-    assert stolen.status_code == 400
-    assert stolen.json()["error"]["code"] == "SHARE_INTENT_INVALID"
-    assert client.post(f"{API}/share/claims", headers=owner, json={"shareId": intent}).status_code == 200
+    before = client.get(f"{API}/wallet", headers=other).json()["data"]["balance"]
+    claimed = client.post(f"{API}/share/claims", headers=other, json={"shareId": "anything"})
+    assert claimed.status_code == 409
+    assert claimed.json()["error"]["code"] == "SHARE_CLAIM_RETIRED"
+    assert client.get(f"{API}/wallet", headers=other).json()["data"]["balance"] == before
+    link = client.post(f"{API}/share/intents", headers=owner).json()["data"]["link"]
+    assert link

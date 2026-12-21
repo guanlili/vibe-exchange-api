@@ -73,6 +73,9 @@ class RequestCtx:
     userAgent: str
     deviceId: str | None
     requestId: str
+    # 邀请码：前端从 `?ref=` 里存下来，注册/一键进入时放进 `X-Invite-Code` 头。
+    # 只用于「新账号第一次建号」的归因，老用户带过来不会重复发奖。
+    inviteCode: str | None = None
 
     @property
     def device(self) -> str:
@@ -83,6 +86,7 @@ class RequestCtx:
 def request_ctx(
     request: Request,
     device_id: Annotated[str | None, Header(alias="X-Device-Id")] = None,
+    invite_code: Annotated[str | None, Header(alias="X-Invite-Code")] = None,
 ) -> RequestCtx:
     device = (device_id or "").strip()[:64] or None
     client_ip = _client_ip(request)
@@ -92,6 +96,7 @@ def request_ctx(
         userAgent=(request.headers.get("user-agent", "") or "")[:200],
         deviceId=device,
         requestId=current_request_id(),
+        inviteCode=(invite_code or "").strip()[:120] or None,
     )
 
 

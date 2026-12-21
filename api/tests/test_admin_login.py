@@ -96,7 +96,11 @@ def test_event_config_is_readable_and_writable(client) -> None:
     assert after["tradingEnabled"] is False
 
     # 关盘之后写操作必须被拦，读没问题
-    closed = client.post(f"{API}/share/intents", headers=auth("u-cfg"))
+    closed = client.post(
+        f"{API}/works/w-001/investments",
+        headers=auth("u-cfg"),
+        json={"amount": 100, "comment": "关盘之后不该投得进去"},
+    )
     assert closed.status_code == 409
     assert closed.json()["error"]["code"] == "EVENT_CLOSED"
 
