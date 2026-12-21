@@ -55,9 +55,8 @@ def patched(monkeypatch):
 
 
 def test_bind_auto_claims_and_is_idempotent(client, patched) -> None:
-    """绑定时已有赛道作品 + 码池：自动兑一枚；再 bind 不重复领。"""
+    """绑定时有码池：自动兑一枚；再 bind 不重复领。"""
     store.import_redemption_codes([("AUTO-1", 58, "b1"), ("AUTO-2", 58, "b1")])
-    assert _submit(client, "u-auto").status_code == 200  # 先有赛道作品才有资格
     assert _bind(client, "u-auto").status_code == 200
 
     # 已有 active Key：再 bind 走「不换 Key」分支，也不该触发第二次领奖
@@ -70,15 +69,23 @@ def test_bind_auto_claims_and_is_idempotent(client, patched) -> None:
     assert status["claim"]["reason"] == "already_redeemed"
 
 
-def test_bind_auto_claim_without_work_does_not_fail(client, patched) -> None:
-    """无赛道作品：绑定照样成功，只记审计。"""
+def test_bind_auto_claim_does_not_require_a_work(client, patched) -> None:
+    """口径（2026-12-20 定）：绑定即领，不要求先交观猹赛道作品。
+
+    这条是防止「资格门槛」被悄悄加回来的哨兵——只绑 Key、一件作品都没有，
+    码池里的 ¥58 也必须自动兑出去。历史教训：早先 `_auto_claim` 要求先有赛道作品，
+    老测试又没导码（断言 `unused == 0` 恒成立），门槛复辟没有任何测试会红。
+    """
+    store.import_redemption_codes([("AUTO-NOWORK", 58, "b1")])
     assert _bind(client, "u-nowork").status_code == 200
-    assert store.redemption_stats()["unused"] == 0
+    stats = store.redemption_stats()
+    assert stats["redeemed"] == 1, stats
+    status = client.get(f"{API}/tokendance/status", headers=auth("u-nowork")).json()["data"]
+    assert status["claim"]["reason"] == "already_redeemed"
 
 
 def test_bind_auto_claim_without_code_does_not_fail(client, patched) -> None:
-    """无码：先有赛道作品，再绑定，绑定仍成功。"""
-    assert _submit(client, "u-nocode").status_code == 200
+    """码池空了：绑定仍成功，不抛错。"""
     assert _bind(client, "u-nocode").status_code == 200
     assert store.redemption_stats()["unused"] == 0
 
@@ -91,7 +98,6 @@ def test_bind_auto_claim_failure_does_not_fail_bind(client, patched) -> None:
 
     patched.setattr(td, "redeem", bad)
     store.import_redemption_codes([("AUTO-BAD", 58, "b1")])
-    assert _submit(client, "u-bad").status_code == 200
     bound = _bind(client, "u-bad")
     assert bound.status_code == 200, bound.text
     assert store.redemption_stats()["invalid"] == 1
@@ -100,7 +106,6 @@ def test_bind_auto_claim_failure_does_not_fail_bind(client, patched) -> None:
 def test_manual_claim_after_auto_claim_still_reports_already(client, patched) -> None:
     """兜底手动 claim 仍保留，但已领过要明确拒绝。"""
     store.import_redemption_codes([("AUTO-M", 58, "b1")])
-    assert _submit(client, "u-manual").status_code == 200
     assert _bind(client, "u-manual").status_code == 200
 
     again = client.post(f"{API}/tokendance/claim", headers=auth("u-manual"))

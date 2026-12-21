@@ -470,3 +470,5 @@ VIBE_CLOCK=2026-12-29T13:00:00+08:00 scripts/drill.sh   # 锁仓期：榜单隐�
 - 退出赛道自动清空地址与模型，避免留下「未参评却有归因地址」的脏数据
 
 创作者接入提示词见 `docs/tokendance-接入提示词.md`，规则页「观猹专项奖」小节可在后台逐条改。
+
+**¥58 领取条件（2026-12-20 口径，别再加门槛）**：注册账号 + 绑定一把有效的观猹 Key 就能领，**不要求提交观猹赛道作品**，观众也领；钱兑进用户自己的观猹账户，所以「有 Key」是物理前提而不是资格限制。绑定时 `_auto_claim` 自动兑一枚，失败只记审计、不影响绑定，手动 `/tokendance/claim` 兜底。`api/tests/test_tokendance_simple.py::test_bind_auto_claim_does_not_require_a_work` 是这条口径的哨兵（早期 `_auto_claim` 真要求过赛道作品，老测试又没导码，门槛复辟没有任何测试会红）。
