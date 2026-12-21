@@ -1,4 +1,5 @@
 import { Invest } from "./Invest";
+import { PosterPanel } from "./Poster";
 import { Scramble } from "../../components/Scramble";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type CSSProperties } from "react";
@@ -108,6 +109,7 @@ export function WorkDialog({ workId }: { workId: string }) {
   const { drawn } = useNavigation();
   const { signedIn, userId } = useAuth();
   const [invest, setInvest] = useState(false);
+  const [poster, setPoster] = useState(false);
   const query = useQuery({
     queryKey: ["work", workId],
     queryFn: () => api.work(workId),
@@ -120,6 +122,7 @@ export function WorkDialog({ workId }: { workId: string }) {
       </Dialog>
     );
   if (invest) return <Invest work={w} back={() => setInvest(false)} />;
+  if (poster) return <PosterPanel work={w} back={() => setPoster(false)} />;
   const self = signedIn && userId === w.authorId;
   return (
     <Dialog title={drawn ? <Scramble text={w.title} /> : w.title}>
@@ -181,6 +184,11 @@ export function WorkDialog({ workId }: { workId: string }) {
             {self ? "不能支持自己的作品" : w.status === "paused" ? "暂停展示" : "我要注资"}
           </button>
         )}
+      </div>
+      <div className="actions">
+        <button className="btn alt" onClick={() => setPoster(true)}>
+          分享朋友圈
+        </button>
       </div>
     </Dialog>
   );
