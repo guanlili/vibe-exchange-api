@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, authSession, type Work } from "../../api/client";
 import { Dialog } from "../../components/Dialog";
@@ -145,6 +145,19 @@ export function SubmitPanel() {
   useEffect(() => {
     draft = { fields, cover, video, demoLink };
   }, [fields, cover, video, demoLink]);
+
+  // 文件选择器的「取消」：2023-05 起各内核都在 file input 上派发 cancel 事件
+  // （MDN Baseline，微信 X5 内核覆盖）——之前没有可靠信号，这就是「改了好几轮
+  // 都关不掉」的原因。React 的 InputHTMLAttributes 尚未收录该 prop，走 ref 原生监听。
+  // 按甲方口径：取消＝放弃本次挂牌，整个面板关闭；内容在草稿里，重开原样恢复
+  const pickerClosed = useCallback(() => open(""), [open]);
+  useEffect(() => {
+    const inputs = [coverInput.current, videoInput.current];
+    for (const el of inputs) el?.addEventListener("cancel", pickerClosed);
+    return () => {
+      for (const el of inputs) el?.removeEventListener("cancel", pickerClosed);
+    };
+  }, [pickerClosed]);
 
   const pitchLength = Array.from(fields.pitch.trim()).length;
   const coverReady = !!cover?.url;
@@ -477,8 +490,8 @@ export function SubmitPanel() {
             </label>
           ) : (
             <p>
-              视频类作品不参评 2026 Token 老吃家：评奖看的是真实调用量，需要有能玩的
-              AI 交互。
+              视频类作品不参评 2026 Token
+              老吃家：评奖看的是真实调用量，需要有能玩的 AI 交互。
             </p>
           )}
           {track && (
