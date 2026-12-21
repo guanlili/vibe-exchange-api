@@ -28,7 +28,7 @@ from app.deps import API_PREFIX, ERROR_RESPONSES, AccountDep, current_identity, 
 from app.domain import codebatches, linkcheck
 from app.domain import tokendance as td
 from app.domain.clock import iso, now
-from app.errors import ApiError, conflict, forbidden, invalid
+from app.errors import ApiError, conflict, forbidden, invalid, not_found
 from app.models import (
     AuditRecord,
     RedemptionCodeRecord,
@@ -52,6 +52,8 @@ from app.schemas import (
     TokendanceUsageView,
 )
 from app.security import secretbox
+from app.security.context import CtxDep
+from app.security.ratelimit import limiter
 from app.store import store
 
 router = APIRouter(
@@ -623,8 +625,10 @@ def callback(
     response_model=Envelope[TokendanceClaimResult],
     summary="领取 ¥58：取出码池里的一枚，用本人 Key 服务端代兑",
 )
-def claim(account: AccountDep) -> Envelope[TokendanceClaimResult]:
+def claim(account: AccountDep, ctx: CtxDep) -> Envelope[TokendanceClaimResult]:
     _guard_enabled()
+    # 领码会打远端代兑：本地先按人限流，别让一个人把上游「同用户 1 秒 1 次」撞满
+    limiter.hit("tokendance", account_id=account.accountId, ip_hash=ctx.ipHash)
     if not _has_live_key(account.accountId):
         raise forbidden("先在个人中心绑定你的观猹 Key，再来领这笔额度")
     existing = store.code_of_account(account.accountId)
@@ -735,13 +739,16 @@ def _pay_session(session: dict[str, Any]) -> TokendancePaySession:
     response_model=Envelope[TokendancePaySession],
     summary="给自己的观猹账户充值（钱由用户直接付给观猹，不经我们）",
 )
-def create_pay(body: TokendancePayIn, account: AccountDep) -> Envelope[TokendancePaySession]:
+def create_pay(
+    body: TokendancePayIn, account: AccountDep, ctx: CtxDep
+) -> Envelope[TokendancePaySession]:
     """¥58 花完后站内直接续，不用跳去观猹控制台。
 
     资金流是「用户 → 观猹」，我们只代为创建会话、透传收款码，
     所以不碰钱、不需要商户资质。
     """
     _guard_enabled()
+    limiter.hit("tokendance", account_id=account.accountId, ip_hash=ctx.ipHash)
     key, _record = _plain_key(account.accountId)
     try:
         session = td.create_payment_session(key, body.amount)
@@ -776,10 +783,19 @@ def create_pay(body: TokendancePayIn, account: AccountDep) -> Envelope[Tokendanc
     response_model=Envelope[TokendancePaySession],
     summary="查询充值会话状态（paid 才算成功，以它为准，不以跳出支付宝为准）",
 )
-def pay_status(sessionId: str, account: AccountDep) -> Envelope[TokendancePaySession]:
+def pay_status(
+    sessionId: str, account: AccountDep, ctx: CtxDep
+) -> Envelope[TokendancePaySession]:
     _guard_enabled()
     if not sessionId or len(sessionId) > 128:
         raise invalid("充值会话不存在")
+    limiter.hit("tokendance", account_id=account.accountId, ip_hash=ctx.ipHash)
+    # 归属校验：会话 id 只在创建它的账号下可见。早先直接拿 id 去问上游，
+    # 只有上游自己也校验归属才拦得住；拦不住的话 `_remember_payment` 会把
+    # 那条记录的作者改成本人，充值的账就对不上了。
+    known = store.tokendance_payment(sessionId)
+    if known is not None and known.accountId != account.accountId:
+        raise not_found("充值会话不存在")
     key, _record = _plain_key(account.accountId)
     try:
         session = td.payment_status(key, sessionId)

@@ -71,11 +71,7 @@ const client = createClient<paths>({
     };
     const token = authToken();
     let res = await send(token);
-    if (
-      res.status === 401 &&
-      token &&
-      !input.url.includes("/auth/session")
-    ) {
+    if (res.status === 401 && token && !input.url.includes("/auth/session")) {
       try {
         const fresh = await authSession();
         signIn(fresh.token, fresh.nickname, fresh.userId);
@@ -131,93 +127,158 @@ async function unwrap<T>(
   return data.data;
 }
 export const api = {
-  market: () => browserDemo ? Promise.resolve(browserDemo.market()) : unwrap(client.GET(`${base}/market`, { params: { path } })),
-  feed: () => browserDemo ? Promise.resolve(browserDemo.feed()) : unwrap(client.GET(`${base}/feed`, { params: { path } })),
+  market: () =>
+    browserDemo
+      ? Promise.resolve(browserDemo.market())
+      : unwrap(client.GET(`${base}/market`, { params: { path } })),
+  feed: () =>
+    browserDemo
+      ? Promise.resolve(browserDemo.feed())
+      : unwrap(client.GET(`${base}/feed`, { params: { path } })),
   rankings: () =>
-    browserDemo ? Promise.resolve(browserDemo.rankings()) : unwrap(
-      client.GET(`${base}/rankings`, {
-        params: { path, query: { board: "main" } },
-      }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.rankings())
+      : unwrap(
+          client.GET(`${base}/rankings`, {
+            params: { path, query: { board: "main" } },
+          }),
+        ),
   // 规则文案不进 demo 兜底：静态预览里拿不到就用页面自带的默认文案，别让它白屏
-  rulesCopy: () => unwrap(client.GET(`${base}/rules/content`, { params: { path } })),
-  awards: () => browserDemo ? Promise.resolve(browserDemo.awards()) : unwrap(client.GET(`${base}/awards`, { params: { path } })),
+  rulesCopy: () =>
+    unwrap(client.GET(`${base}/rules/content`, { params: { path } })),
+  awards: () =>
+    browserDemo
+      ? Promise.resolve(browserDemo.awards())
+      : unwrap(client.GET(`${base}/awards`, { params: { path } })),
   work: (workId: string) =>
-    browserDemo ? Promise.resolve(browserDemo.work(workId)) : unwrap(
-      client.GET(`${base}/works/{workId}`, {
-        params: { path: { ...path, workId } },
-      }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.work(workId))
+      : unwrap(
+          client.GET(`${base}/works/{workId}`, {
+            params: { path: { ...path, workId } },
+          }),
+        ),
   list: (filters: Filters, cursor?: string) =>
-    browserDemo ? Promise.resolve(browserDemo.list(filters, cursor)) : unwrap(
-      client.GET(`${base}/works`, {
-        params: { path, query: { ...filters, cursor, limit: 12 } },
-      }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.list(filters, cursor))
+      : unwrap(
+          client.GET(`${base}/works`, {
+            params: { path, query: { ...filters, cursor, limit: 12 } },
+          }),
+        ),
   random: (filters: Filters, exclude?: string) =>
-    browserDemo ? Promise.resolve(browserDemo.random(filters, exclude)) : unwrap(
-      client.GET(`${base}/works/random`, {
-        params: { path, query: { ...filters, exclude } },
-      }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.random(filters, exclude))
+      : unwrap(
+          client.GET(`${base}/works/random`, {
+            params: { path, query: { ...filters, exclude } },
+          }),
+        ),
   invest: (workId: string, amount: number, comment: string) =>
-    browserDemo ? Promise.resolve(browserDemo.invest(workId, amount, comment)) : unwrap(
-      client.POST(`${base}/works/{workId}/investments`, {
-        params: {
-          path: { ...path, workId },
-          header: { "Idempotency-Key": newId() },
-        },
-        body: { amount, comment },
-      }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.invest(workId, amount, comment))
+      : unwrap(
+          client.POST(`${base}/works/{workId}/investments`, {
+            params: {
+              path: { ...path, workId },
+              header: { "Idempotency-Key": newId() },
+            },
+            body: { amount, comment },
+          }),
+        ),
   investorReport: () =>
-    browserDemo ? Promise.resolve(browserDemo.investorReport()) : unwrap(client.GET(`${base}/investor-report`, { params: { path } })),
-  wallet: () => browserDemo ? Promise.resolve(browserDemo.wallet()) : unwrap(client.GET(`${base}/wallet`, { params: { path } })),
+    browserDemo
+      ? Promise.resolve(browserDemo.investorReport())
+      : unwrap(client.GET(`${base}/investor-report`, { params: { path } })),
+  wallet: () =>
+    browserDemo
+      ? Promise.resolve(browserDemo.wallet())
+      : unwrap(client.GET(`${base}/wallet`, { params: { path } })),
   walletLedger: () =>
-    browserDemo ? Promise.resolve(browserDemo.walletLedger()) : unwrap(
-      client.GET(`${base}/wallet/ledger`, { params: { path, query: { limit: 60 } } }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.walletLedger())
+      : unwrap(
+          client.GET(`${base}/wallet/ledger`, {
+            params: { path, query: { limit: 60 } },
+          }),
+        ),
   myWorks: () =>
-    browserDemo ? Promise.resolve(browserDemo.myWorks()) : unwrap(
-      client.GET(`${base}/me/works`, { params: { path } }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.myWorks())
+      : unwrap(client.GET(`${base}/me/works`, { params: { path } })),
   // ---- 观猹（TokenDance）：绑定自己的 Key，看自己的 token 与领取 ¥58 ----
   // 演示分支的返回形状与真实接口不同（models 会被推断成 never[]），这里显式收敛类型
   tokendanceStatus: (): Promise<components["schemas"]["TokendanceStatus"]> =>
-    browserDemo ? Promise.resolve(browserDemo.tokendanceStatus() as components["schemas"]["TokendanceStatus"]) : unwrap(
-      client.GET(`${base}/tokendance/status`, { params: { path } }),
-    ),
-  tokendanceAuthorize: (mode: "auto" | "callback" | "headless" = "auto"): Promise<components["schemas"]["TokendanceAuthOut"]> =>
-    browserDemo ? Promise.resolve(browserDemo.tokendanceAuthorize()) : unwrap(
-      client.POST(`${base}/tokendance/authorize`, { params: { path, query: { mode } } }),
-    ),
-  tokendanceClaim: (): Promise<components["schemas"]["TokendanceClaimResult"]> =>
-    browserDemo ? Promise.resolve(browserDemo.tokendanceClaim()) : unwrap(
-      client.POST(`${base}/tokendance/claim`, { params: { path } }),
-    ),
-  tokendanceBind: (body: { code: string; state?: string }): Promise<components["schemas"]["TokendanceKeyView"]> =>
-    browserDemo ? Promise.resolve(browserDemo.tokendanceBind(body) as components["schemas"]["TokendanceKeyView"]) : unwrap(
-      client.POST(`${base}/tokendance/bind`, { params: { path }, body }),
-    ),
+    browserDemo
+      ? Promise.resolve(
+          browserDemo.tokendanceStatus() as components["schemas"]["TokendanceStatus"],
+        )
+      : unwrap(client.GET(`${base}/tokendance/status`, { params: { path } })),
+  tokendanceAuthorize: (
+    mode: "auto" | "callback" | "headless" = "auto",
+  ): Promise<components["schemas"]["TokendanceAuthOut"]> =>
+    browserDemo
+      ? Promise.resolve(browserDemo.tokendanceAuthorize())
+      : unwrap(
+          client.POST(`${base}/tokendance/authorize`, {
+            params: { path, query: { mode } },
+          }),
+        ),
+  tokendanceClaim: (): Promise<
+    components["schemas"]["TokendanceClaimResult"]
+  > =>
+    browserDemo
+      ? Promise.resolve(browserDemo.tokendanceClaim())
+      : unwrap(client.POST(`${base}/tokendance/claim`, { params: { path } })),
+  tokendanceBind: (body: {
+    code: string;
+    state?: string;
+  }): Promise<components["schemas"]["TokendanceKeyView"]> =>
+    browserDemo
+      ? Promise.resolve(
+          browserDemo.tokendanceBind(
+            body,
+          ) as components["schemas"]["TokendanceKeyView"],
+        )
+      : unwrap(
+          client.POST(`${base}/tokendance/bind`, { params: { path }, body }),
+        ),
   tokendanceUnbind: (): Promise<components["schemas"]["TokendanceKeyView"]> =>
-    browserDemo ? Promise.resolve(browserDemo.tokendanceUnbind() as components["schemas"]["TokendanceKeyView"]) : unwrap(
-      client.DELETE(`${base}/tokendance/key`, { params: { path } }),
-    ),
-  tokendancePay: (amount: number): Promise<components["schemas"]["TokendancePaySession"]> =>
-    browserDemo ? Promise.resolve(browserDemo.tokendancePay(amount)) : unwrap(
-      client.POST(`${base}/tokendance/pay`, { params: { path }, body: { amount } }),
-    ),
-  tokendancePayStatus: (sessionId: string): Promise<components["schemas"]["TokendancePaySession"]> =>
-    browserDemo ? Promise.resolve(browserDemo.tokendancePayStatus(sessionId)) : unwrap(
-      client.GET(`${base}/tokendance/pay/{sessionId}`, {
-        params: { path: { ...path, sessionId } },
-      }),
-    ),
-  tokendancePayments: (): Promise<components["schemas"]["TokendancePaymentPage"]> =>
+    browserDemo
+      ? Promise.resolve(
+          browserDemo.tokendanceUnbind() as components["schemas"]["TokendanceKeyView"],
+        )
+      : unwrap(client.DELETE(`${base}/tokendance/key`, { params: { path } })),
+  tokendancePay: (
+    amount: number,
+  ): Promise<components["schemas"]["TokendancePaySession"]> =>
+    browserDemo
+      ? Promise.resolve(browserDemo.tokendancePay(amount))
+      : unwrap(
+          client.POST(`${base}/tokendance/pay`, {
+            params: { path },
+            body: { amount },
+          }),
+        ),
+  tokendancePayStatus: (
+    sessionId: string,
+  ): Promise<components["schemas"]["TokendancePaySession"]> =>
+    browserDemo
+      ? Promise.resolve(browserDemo.tokendancePayStatus(sessionId))
+      : unwrap(
+          client.GET(`${base}/tokendance/pay/{sessionId}`, {
+            params: { path: { ...path, sessionId } },
+          }),
+        ),
+  tokendancePayments: (): Promise<
+    components["schemas"]["TokendancePaymentPage"]
+  > =>
     browserDemo
       ? Promise.resolve({ items: [], total: 0, statusCounts: {} })
       : unwrap(client.GET(`${base}/tokendance/payments`, { params: { path } })),
-  tokendanceCheck: (workId: string): Promise<components["schemas"]["TokendanceCheckOut"]> => {
+  tokendanceCheck: (
+    workId: string,
+  ): Promise<components["schemas"]["TokendanceCheckOut"]> => {
     if (browserDemo) throw new Error("演示模式不支持投稿自检");
     return unwrap(
       client.POST(`${base}/works/{workId}/tokendance/check`, {
@@ -225,55 +286,84 @@ export const api = {
       }),
     );
   },
-  editWork: (workId: string, body: { title?: string; description?: string; category?: string }) =>
-    browserDemo ? Promise.resolve(browserDemo.editWork(workId, body)) : unwrap(
-      client.PUT(`${base}/works/{workId}`, {
-        params: { path: { ...path, workId } },
-        body,
-      }),
-    ),
+  editWork: (
+    workId: string,
+    body: { title?: string; description?: string; category?: string },
+  ) =>
+    browserDemo
+      ? Promise.resolve(browserDemo.editWork(workId, body))
+      : unwrap(
+          client.PUT(`${base}/works/{workId}`, {
+            params: { path: { ...path, workId } },
+            body,
+          }),
+        ),
   reallocate: (body: {
     fromWorkId: string;
     toWorkId: string | null;
     amount: number;
   }) =>
-    browserDemo ? Promise.resolve(browserDemo.reallocate(body)) : unwrap(
-      client.POST(`${base}/portfolio/reallocate`, {
-        params: {
-          path,
-          header: { "Idempotency-Key": newId() },
-        },
-        body,
-      }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.reallocate(body))
+      : unwrap(
+          client.POST(`${base}/portfolio/reallocate`, {
+            params: {
+              path,
+              header: { "Idempotency-Key": newId() },
+            },
+            body,
+          }),
+        ),
   commentOnly: (workId: string, comment: string) =>
-    browserDemo ? Promise.resolve(browserDemo.commentOnly(workId, comment)) : unwrap(
-      client.POST(`${base}/works/{workId}/reviews`, {
-        params: {
-          path: { ...path, workId },
-          header: { "Idempotency-Key": newId() },
-        },
-        body: { comment },
-      }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.commentOnly(workId, comment))
+      : unwrap(
+          client.POST(`${base}/works/{workId}/reviews`, {
+            params: {
+              path: { ...path, workId },
+              header: { "Idempotency-Key": newId() },
+            },
+            body: { comment },
+          }),
+        ),
   shareIntent: () =>
-    browserDemo ? Promise.resolve(browserDemo.shareIntent()) : unwrap(
-      client.POST(`${base}/share/intents`, { params: { path } }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.shareIntent())
+      : unwrap(client.POST(`${base}/share/intents`, { params: { path } })),
   shareClaim: (shareId: string) =>
-    browserDemo ? Promise.resolve(browserDemo.shareClaim(shareId)) : unwrap(
-      client.POST(`${base}/share/claims`, {
-        params: { path },
-        body: { shareId },
-      }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.shareClaim(shareId))
+      : unwrap(
+          client.POST(`${base}/share/claims`, {
+            params: { path },
+            body: { shareId },
+          }),
+        ),
   uploadAsset: async (data: string, type: string) => {
     if (browserDemo) return browserDemo.uploadAsset(data, type);
-    const r = await fetch(`/api/v1/events/${path.eventId}/uploads`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ data, type }),
-    });
+    // 这条走裸 fetch（body 太大，不走 openapi-fetch），但令牌必须自己带上：
+    // 早先只发了 content-type，后端 /uploads 要登录，于是每次上传都是 401，
+    // 界面上表现为「上传未成功（401）」——投稿第 4 步直接卡死。
+    const post = (token: string) =>
+      fetch(`/api/v1/events/${path.eventId}/uploads`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ data, type }),
+      });
+    let r = await post(authToken());
+    if (r.status === 401) {
+      // 和主 client 一个口径：令牌失效就静默重建身份再试一次
+      try {
+        const fresh = await authSession();
+        signIn(fresh.token, fresh.nickname, fresh.userId);
+        r = await post(fresh.token);
+      } catch {
+        // 恢复失败按原 401 返回
+      }
+    }
     const text = await r.text();
     let j: { data?: { url?: string }; error?: { message?: string } } | null =
       null;
@@ -287,13 +377,15 @@ export const api = {
     return j.data.url;
   },
   createWork: (body: CreateWorkInput) =>
-    browserDemo ? Promise.resolve(browserDemo.createWork(body)) : unwrap(
-      client.POST(`${base}/works`, {
-        params: {
-          path,
-          header: { "Idempotency-Key": newId() },
-        },
-        body,
-      }),
-    ),
+    browserDemo
+      ? Promise.resolve(browserDemo.createWork(body))
+      : unwrap(
+          client.POST(`${base}/works`, {
+            params: {
+              path,
+              header: { "Idempotency-Key": newId() },
+            },
+            body,
+          }),
+        ),
 };

@@ -317,6 +317,12 @@ def edit_work(
     record.appUrl = app_url
     record.modelSlug = model_slug
 
+    # 改稿和首次提交走同一套文案口径：早先只校验了「作品名 ≥2 字」，
+    # 于是可以先交一份合规的稿子过审，再改稿把介绍写成任意长度/任意内容——
+    # 虽然改稿会退回待审，但超长文本会把审核页和详情页排版顶坏，内容安全也漏一遍。
+    assert_work_copy(record.title, record.description)
+    assert_demo_url(record.demoUrl)
+
     # 内容改动后回到待审，防止过审后偷换演示地址
     # 注意：SQL 存储返回的是快照，改字段必须走 put_work 落库（内存实现同一个对象也一样安全）
     record.status = "pending"

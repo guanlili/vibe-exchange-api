@@ -168,3 +168,36 @@ def test_leaving_track_clears_app_url(client) -> None:
     assert row["tokendanceTrack"] is False
     assert row["appUrl"] is None
     assert row["modelSlug"] is None
+
+
+def test_edit_cannot_bypass_copy_limits(client) -> None:
+    """改稿要和首次提交同一套文案口径。
+
+    早先 edit 只校验「作品名 ≥2 字」，于是可以：先交一份合规稿过审，
+    再改稿把介绍写成 900 字（提交时上限 800）——审核页和详情页排版会被顶坏，
+    内容安全那一条也绕过去了。
+    """
+    created = _submit(client, "u-td-9")
+    work_id = created.json()["data"]["workId"]
+
+    too_long = client.put(
+        f"{API}/works/{work_id}",
+        headers=auth("u-td-9"),
+        json={"description": "长" * 900},
+    )
+    assert too_long.status_code == 400
+
+    too_long_title = client.put(
+        f"{API}/works/{work_id}",
+        headers=auth("u-td-9"),
+        json={"title": "标题" * 30},
+    )
+    assert too_long_title.status_code == 400
+
+    # 合规改稿仍然能过，别把正常改稿一起挡了
+    ok = client.put(
+        f"{API}/works/{work_id}",
+        headers=auth("u-td-9"),
+        json={"description": "改了一版介绍，说明更清楚了。"},
+    )
+    assert ok.status_code == 200, ok.text

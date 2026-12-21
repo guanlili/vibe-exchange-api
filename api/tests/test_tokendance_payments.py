@@ -169,3 +169,20 @@ def test_reconcile_script_marks_paid(client, bound) -> None:
     assert store.tokendance_payment("SESS-1").status == "paid"
     actions = [item.action for item in store.list_audit(limit=50)]
     assert "tokendance.pay.paid" in actions
+
+
+def test_pay_status_rejects_someone_elses_session(client, bound) -> None:
+    """充值会话只属于创建它的账号。
+
+    不发这条校验时，只要知道别人的 sessionId，就能拿自己的 Key 去问上游；
+    上游若也不校验归属，`_remember_payment` 会把那条记录的作者改成本人，
+    充值的账就对不上了——这正是「别到时候找不到」要防的事。
+    """
+    bound.setattr(td, "create_payment_session", lambda key, amount: _session(sid="SESS-OWN", amount=10))
+    client.post(f"{API}/tokendance/pay", headers=auth("u-pay"), json={"amount": 10})
+    assert store.tokendance_payment("SESS-OWN").accountId == "u-pay"
+
+    stolen = client.get(f"{API}/tokendance/pay/SESS-OWN", headers=auth("u-other"))
+    assert stolen.status_code == 404
+    # 记录归属没有被人换掉
+    assert store.tokendance_payment("SESS-OWN").accountId == "u-pay"
