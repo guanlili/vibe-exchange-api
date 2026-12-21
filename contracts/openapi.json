@@ -12436,6 +12436,142 @@
         }
       }
     },
+    "/api/v1/events/{eventId}/admin/tokendance/claim/batch": {
+      "post": {
+        "tags": [
+          "观猹·后台"
+        ],
+        "summary": "批量代兑 ¥58（用用户自己的 Key，串行）",
+        "description": "一键把待领的账号都代兑掉。\n\n串行 + 上限：上游是「同一用户 1 秒 1 次」，并发打只会互相限流；\n一个账号失败也只记审计，绝不中断后面的账号，也绝不重试兑换码。",
+        "operationId": "post_claim_batch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "活动 id，vibe-2026",
+              "title": "Eventid"
+            },
+            "description": "活动 id，vibe-2026"
+          },
+          {
+            "name": "X-Device-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Device-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokendanceClaimBatchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_TokendanceClaimBatchResult_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或业务规则不通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或登录态失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态冲突（重复投票、锁仓、已收盘等）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数结构不合法（已统一包装，不使用默认 422）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "操作过于频繁，按 Retry-After 退避",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/events/{eventId}/admin/tokendance/codes": {
       "get": {
         "tags": [
@@ -15994,6 +16130,22 @@
         ],
         "title": "Envelope[TokendanceCheckOut]"
       },
+      "Envelope_TokendanceClaimBatchResult_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TokendanceClaimBatchResult"
+          },
+          "requestId": {
+            "type": "string",
+            "title": "Requestid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[TokendanceClaimBatchResult]"
+      },
       "Envelope_TokendanceClaimResult_": {
         "properties": {
           "data": {
@@ -18959,6 +19111,65 @@
           "items"
         ],
         "title": "TokendanceCheckOut"
+      },
+      "TokendanceClaimBatchIn": {
+        "properties": {
+          "accountId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accountid"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 10
+          }
+        },
+        "type": "object",
+        "title": "TokendanceClaimBatchIn",
+        "description": "批量代兑 ¥58。`accountId` 留空则遍历已绑定且 Key 有效的账号。\n\n用每位用户自己绑定的 Key 服务端代兑，路径与用户手动 `/claim` 完全一致；\n串行执行、有上限，失败只记审计不影响后续账号。"
+      },
+      "TokendanceClaimBatchResult": {
+        "properties": {
+          "claimed": {
+            "type": "integer",
+            "title": "Claimed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "noCode": {
+            "type": "integer",
+            "title": "Nocode"
+          },
+          "finishedAt": {
+            "type": "string",
+            "title": "Finishedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "claimed",
+          "failed",
+          "skipped",
+          "noCode",
+          "finishedAt"
+        ],
+        "title": "TokendanceClaimBatchResult"
       },
       "TokendanceClaimResult": {
         "properties": {

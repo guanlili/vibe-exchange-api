@@ -114,6 +114,9 @@ export function MePage() {
         // 隐私模式下 sessionStorage 可能不可写，退回内存态（同页不重载也能用）
       }
       window.location.assign(data.authUrl);
+      setTdNote(
+        "已跳转观猹授权页。授权成功后，把观猹给的一次性授权码整段粘贴到下面，点绑定即可（我们会自动用它换 Key，不用你复制 Key）。",
+      );
     },
     onError: (e: Error) => setTdNote(e.message),
   });
@@ -127,7 +130,7 @@ export function MePage() {
     }
     if (!saved) return;
     setTdState(saved);
-    setTdNote("授权页已经打开过。把你从观猹拿到的那把 Key（sk-…）整段粘贴到下面，点绑定即可。");
+    setTdNote("授权页已经打开过。把观猹给的一次性授权码整段粘贴到下面，点绑定即可（我们自动换成 Key，不用你复制 Key）。");
   }, []);
   const bind = useMutation({
     mutationFn: (body?: { code: string; state?: string }) =>
@@ -433,8 +436,8 @@ export function MePage() {
                   </p>
                 )}
                 <p className={styles.hint}>
-                  观猹没有统一登录，所以这里是「授权一把 Key」：去观猹授权一次，
-                  我们拿到一把只属于你的 Key，之后就能查到你自己的余额与消耗，也能把奖品（¥58）兑进你账户。
+                  观猹没有统一登录，所以这里是「授权一把 Key」：去观猹授权一次，把观猹给的「一次性授权码」粘回来，
+                  我们自动换成只属于你的 Key，之后就能查到你自己的余额与消耗，也能把奖品（¥58）兑进你账户。
                   绑定成功后会自动领 ¥58；Key 会明文展示在这一页，方便你复制到外站作品里直连观猹网关。
                 </p>
                 <div className={styles.actions}>
@@ -467,7 +470,7 @@ export function MePage() {
                 >
                   <input
                     type="text"
-                    placeholder={tdState ? "粘贴观猹给你的 Key（sk-…）" : "先点上面的授权，再回来粘贴 Key"}
+                    placeholder={tdState ? "粘贴观猹给的「一次性授权码」" : "先点上面的授权，再回来粘贴授权码"}
                     value={tdCode}
                     onChange={(e) => setTdCode(e.target.value)}
                     autoComplete="off"

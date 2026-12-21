@@ -23,7 +23,13 @@ from app.errors import ApiError, invalid, not_found
 from app.domain.clock import iso, now
 from app.models import AuditRecord
 from app.routers.admin import _collect_users
-from app.routers.tokendance import USAGE_WINDOW, _refresh_usage
+from app.routers.tokendance import (
+    USAGE_WINDOW,
+    _claim_face_value,
+    _ensure_user_id,
+    _plain_key,
+    _refresh_usage,
+)
 from app.schemas import (
     Envelope,
     TokendanceAppPage,
@@ -31,6 +37,8 @@ from app.schemas import (
     TokendanceBatchPage,
     TokendanceBatchPatch,
     TokendanceBatchRow,
+    TokendanceClaimBatchIn,
+    TokendanceClaimBatchResult,
     TokendanceCodePage,
     TokendanceCodeResolveIn,
     TokendanceCodeRow,
@@ -157,6 +165,7 @@ def users(
                             "appUrl": url,
                             "calls": data.get("calls", 0),
                             "tokens": data.get("tokens", 0),
+                            "isTrack": bool(data.get("isTrack", False)),
                         }
                         for url, data in sorted(
                             usage.appUrls.items(),
@@ -213,6 +222,133 @@ def refresh(admin: AdminDep, payload: TokendanceRefreshIn) -> Envelope[Tokendanc
             failed=failed,
             skipped=len(targets) - refreshed - failed,
             refreshedAt=stamp,
+        )
+    )
+
+
+def _claim_one(account_id: str, actor: str) -> str:
+    """批量代兑单个账号：走与用户手动 `/claim` 完全一致的资格与占位规则。
+
+    口径必须和 claim() 对齐，否则后台会把用户领不到的码发出去（或反之）：
+    - 有 Key 就能领，不要求先交赛道作品（2026-12-20 定的口径）；
+    - 面额过滤 + 停发批次排除都在这里复现；
+    - 一人一次靠 `claim_redemption_code` 的唯一索引，不是这里的前置判断；
+    - 兑换结果未知一律落 pending，绝不重试。
+
+    返回 claimed / failed / skipped / noCode，由调用方计数。
+    """
+    existing = store.code_of_account(account_id)
+    if existing is not None:
+        # redeemed / claimed / pending 一律不重复领
+        _audit("tokendance.claim.batch", actor, account_id, "skipped:already_claimed_or_pending")
+        return "skipped"
+
+    try:
+        key, record = _plain_key(account_id)
+        # 与手动领取同口径：领钱前再探一次观猹 user_id，撞唯一索引说明这个观猹账号
+        # 已经被别的活动账号领过，这里不吞异常，按失败计数。
+        _ensure_user_id(account_id, key, record)
+    except ApiError as exc:
+        _audit("tokendance.claim.batch", actor, account_id, f"skipped:{exc.code}")
+        return "skipped"
+
+    paused = sorted(codebatches.closed())
+    code = store.claim_redemption_code(
+        account_id, face_value=_claim_face_value(), exclude_batches=paused or None
+    )
+    if code is None:
+        _audit("tokendance.claim.batch", actor, account_id, "no_code")
+        return "noCode"
+
+    try:
+        credits = td.redeem(key, code.code)
+    except td.TokendanceError as exc:
+        # 与 claim() 一致：bad_request 标 invalid，网络/5xx 标 pending 绝不重试
+        status = "invalid" if exc.kind == "bad_request" else "pending"
+        note = exc.message if exc.kind == "bad_request" else f"{exc.kind}: {exc.message}"
+        store.mark_redemption_code(code.code, status, note=note)
+        _audit("tokendance.claim.batch", actor, account_id, f"failed:{status}")
+        return "failed"
+    if credits <= 0:
+        store.mark_redemption_code(code.code, "pending", note="返回 credits=0")
+        _audit("tokendance.claim.batch", actor, account_id, "failed:pending:credits=0")
+        return "failed"
+
+    store.mark_redemption_code(code.code, "redeemed", credits=credits)
+    # 财务流水口径与手动领取一致：一条 tokendance.claim，actor 记操作人（后台是谁点的），
+    # target 记到账账号，这样审计里既能看到钱去了谁、也能看到是谁操作的。
+    _audit(
+        "tokendance.claim",
+        actor,
+        account_id,
+        f"后台代兑成功 {credits} 微元（{secretbox.mask(key)}，{code.code[:4]}…{code.code[-4:]}）",
+    )
+
+    try:
+        snapshot = td.balance(key)
+        store.touch_tokendance_balance(
+            account_id,
+            balance=snapshot["balance"],
+            credits=snapshot["credits"],
+            credits_used=snapshot["creditsUsed"],
+            checked_at=iso(now()),
+        )
+    except td.TokendanceError:
+        pass
+    _audit("tokendance.claim.batch", actor, account_id, f"claimed:{credits}")
+    return "claimed"
+
+
+@router.post(
+    "/admin/tokendance/claim/batch",
+    response_model=Envelope[TokendanceClaimBatchResult],
+    summary="批量代兑 ¥58（用用户自己的 Key，串行）",
+)
+def claim_batch(
+    admin: AdminDep, payload: TokendanceClaimBatchIn
+) -> Envelope[TokendanceClaimBatchResult]:
+    """一键把待领的账号都代兑掉。
+
+    串行 + 上限：上游是「同一用户 1 秒 1 次」，并发打只会互相限流；
+    一个账号失败也只记审计，绝不中断后面的账号，也绝不重试兑换码。
+    """
+    if payload.accountId:
+        targets = [payload.accountId]
+    else:
+        targets = [
+            record.accountId
+            for record in store.list_tokendance_keys(limit=payload.limit)
+            if record.status == "active"
+        ]
+
+    counts = {"claimed": 0, "failed": 0, "skipped": 0, "noCode": 0}
+    for account_id in targets:
+        try:
+            outcome = _claim_one(account_id, admin.accountId)
+        except Exception as exc:  # noqa: BLE001 - 单个账号炸了不能中断后续账号
+            _audit(
+                "tokendance.claim.batch",
+                admin.accountId,
+                account_id,
+                f"failed:{type(exc).__name__}",
+            )
+            counts["failed"] += 1
+            continue
+        counts[outcome] += 1
+
+    _audit(
+        "tokendance.claim.batch",
+        admin.accountId,
+        payload.accountId or f"batch:{len(targets)}",
+        f"成功 {counts['claimed']}，失败 {counts['failed']}，跳过 {counts['skipped']}，无码 {counts['noCode']}",
+    )
+    return Envelope(
+        data=TokendanceClaimBatchResult(
+            claimed=counts["claimed"],
+            failed=counts["failed"],
+            skipped=counts["skipped"],
+            noCode=counts["noCode"],
+            finishedAt=iso(now()),
         )
     )
 

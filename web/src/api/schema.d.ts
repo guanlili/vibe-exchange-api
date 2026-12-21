@@ -1494,6 +1494,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/{eventId}/admin/tokendance/claim/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 批量代兑 ¥58（用用户自己的 Key，串行）
+         * @description 一键把待领的账号都代兑掉。
+         *
+         *     串行 + 上限：上游是「同一用户 1 秒 1 次」，并发打只会互相限流；
+         *     一个账号失败也只记审计，绝不中断后面的账号，也绝不重试兑换码。
+         */
+        post: operations["post_claim_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/{eventId}/admin/tokendance/codes": {
         parameters: {
             query?: never;
@@ -2507,6 +2530,12 @@ export interface components {
         /** Envelope[TokendanceCheckOut] */
         Envelope_TokendanceCheckOut_: {
             data: components["schemas"]["TokendanceCheckOut"];
+            /** Requestid */
+            requestId?: string;
+        };
+        /** Envelope[TokendanceClaimBatchResult] */
+        Envelope_TokendanceClaimBatchResult_: {
+            data: components["schemas"]["TokendanceClaimBatchResult"];
             /** Requestid */
             requestId?: string;
         };
@@ -3795,6 +3824,35 @@ export interface components {
             ok: boolean;
             /** Items */
             items: components["schemas"]["TokendanceCheckItem"][];
+        };
+        /**
+         * TokendanceClaimBatchIn
+         * @description 批量代兑 ¥58。`accountId` 留空则遍历已绑定且 Key 有效的账号。
+         *
+         *     用每位用户自己绑定的 Key 服务端代兑，路径与用户手动 `/claim` 完全一致；
+         *     串行执行、有上限，失败只记审计不影响后续账号。
+         */
+        TokendanceClaimBatchIn: {
+            /** Accountid */
+            accountId?: string | null;
+            /**
+             * Limit
+             * @default 10
+             */
+            limit: number;
+        };
+        /** TokendanceClaimBatchResult */
+        TokendanceClaimBatchResult: {
+            /** Claimed */
+            claimed: number;
+            /** Failed */
+            failed: number;
+            /** Skipped */
+            skipped: number;
+            /** Nocode */
+            noCode: number;
+            /** Finishedat */
+            finishedAt: string;
         };
         /** TokendanceClaimResult */
         TokendanceClaimResult: {
@@ -12823,6 +12881,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_TokendanceRefreshResult_"];
+                };
+            };
+            /** @description 参数或业务规则不通过 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 未登录或登录态失效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 状态冲突（重复投票、锁仓、已收盘等） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 参数结构不合法（已统一包装，不使用默认 422） */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description 操作过于频繁，按 Retry-After 退避 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_claim_batch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Device-Id"?: string | null;
+            };
+            path: {
+                /** @description 活动 id，vibe-2026 */
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokendanceClaimBatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_TokendanceClaimBatchResult_"];
                 };
             };
             /** @description 参数或业务规则不通过 */

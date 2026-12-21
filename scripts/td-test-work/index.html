@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>观猹直连测试作品 · 本地验收用</title>
+<style>
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #faf3ea;
+    color: #4a3f35;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+    box-sizing: border-box;
+  }
+  .card {
+    background: #fffdf9;
+    border: 1px solid #ebdcc9;
+    border-radius: 16px;
+    box-shadow: 0 8px 28px rgba(120, 85, 50, 0.08);
+    max-width: 560px;
+    width: 100%;
+    padding: 28px 30px 32px;
+    box-sizing: border-box;
+  }
+  h1 { font-size: 20px; margin: 0 0 6px; color: #6b4f2a; }
+  .notice { font-size: 12px; color: #9a7b56; margin: 0 0 16px; }
+  .intro { font-size: 14px; line-height: 1.6; margin: 0 0 20px; color: #6b5d4d; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 6px; color: #6b4f2a; }
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #e0cdb5;
+    border-radius: 8px;
+    font-size: 14px;
+    box-sizing: border-box;
+    background: #fff;
+    color: #4a3f35;
+  }
+  input:focus { outline: none; border-color: #c99a5b; box-shadow: 0 0 0 3px rgba(201,154,91,0.15); }
+  .field { margin-bottom: 18px; }
+  .hint { font-size: 12px; color: #9a7b56; margin: 6px 0 0; line-height: 1.5; }
+  button {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    background: #c9863f;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #b3712f; }
+  button:disabled { background: #d8c3a8; cursor: not-allowed; }
+  .result { margin-top: 20px; }
+  .status { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+  .status.ok { color: #3f7d4f; }
+  .status.err { color: #b4443a; }
+  pre.output {
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: #f6ede1;
+    border: 1px solid #eadcc7;
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 0;
+    color: #4a3f35;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>观猹直连测试作品 · 本地验收用</h1>
+  <p class="notice">这是本地验收工具，不是正式作品；正式作品请按提示词模板改造。</p>
+  <p class="intro">填活动站复制的明文 Key，调一次模型验证归因。</p>
+
+  <div class="field">
+    <label for="keyInput">玩家 Key</label>
+    <input type="password" id="keyInput" placeholder="粘贴活动站「我的」页复制的明文 Key" autocomplete="off" spellcheck="false">
+  </div>
+
+  <div class="field">
+    <label for="appUrlInput">本作品 App URL</label>
+    <input type="text" id="appUrlInput" value="http://127.0.0.1:8080/td-test-work/index.html" spellcheck="false">
+    <p class="hint">这个值必须与活动站登记的作品 App URL 逐字一致（一字不差）。</p>
+  </div>
+
+  <button id="sendBtn">发送测试请求</button>
+
+  <div class="result" id="result" style="display:none;">
+    <p class="status" id="status"></p>
+    <pre class="output" id="output"></pre>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var ENDPOINT = "https://tokendance.space/gateway/v1/chat/completions";
+  var MODEL = "glm-4.5-air";
+  var TEST_PROMPT = "你好，请回复一句话，用于验证观猹网关直连。";
+
+  // 网关的恢复动作 -> 人话提示
+  var RECOVERY_MESSAGES = {
+    top_up_balance: "账户余额不足，请到观猹活动站充值后再试。",
+    reauthorize_api_key: "Key 已失效，请到活动站重新授权并复制新的 Key。",
+    api_key_quota: "Key 额度已用尽，请到活动站查看额度或重新授权。"
+  };
+
+  var keyInput = document.getElementById("keyInput");
+  var appUrlInput = document.getElementById("appUrlInput");
+  var sendBtn = document.getElementById("sendBtn");
+  var result = document.getElementById("result");
+  var statusEl = document.getElementById("status");
+  var outputEl = document.getElementById("output");
+
+  function showStatus(text, ok) {
+    statusEl.textContent = text;
+    statusEl.className = "status " + (ok ? "ok" : "err");
+    result.style.display = "block";
+  }
+
+  sendBtn.addEventListener("click", function () {
+    // Key 只作为局部变量留在内存里：不写入 localStorage / URL / console
+    var key = keyInput.value.trim();
+    var appUrl = appUrlInput.value.trim();
+
+    if (!key) {
+      showStatus("请先填写玩家 Key。", false);
+      outputEl.textContent = "";
+      return;
+    }
+    if (!appUrl) {
+      showStatus("请填写本作品 App URL。", false);
+      outputEl.textContent = "";
+      return;
+    }
+
+    sendBtn.disabled = true;
+    sendBtn.textContent = "发送中…";
+    outputEl.textContent = "";
+    showStatus("请求中…", true);
+
+    fetch(ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + key,
+        "X-App-URL": appUrl,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        messages: [{ role: "user", content: TEST_PROMPT }],
+        max_tokens: 64
+      })
+    }).then(function (resp) {
+      var action = resp.headers.get("TokenDance-Recovery-Action");
+      return resp.json().catch(function () { return null; }).then(function (data) {
+        return { resp: resp, action: action, data: data };
+      });
+    }).then(function (r) {
+      if (!r.resp.ok) {
+        var msg = (r.action && RECOVERY_MESSAGES[r.action]) ||
+          "请求失败，请检查 Key 是否有效、App URL 是否与登记值一致后重试。";
+        showStatus(msg, false);
+        outputEl.textContent = "";
+        return;
+      }
+      var data = r.data || {};
+      var text = data.output_text;
+      if (!text && data.choices && data.choices[0] && data.choices[0].message) {
+        text = data.choices[0].message.content;
+      }
+      showStatus("请求成功（HTTP " + r.resp.status + "）。", true);
+      outputEl.textContent = (text == null || text === "") ? "(返回内容为空)" : String(text);
+    }).catch(function () {
+      showStatus("网络请求失败，请检查网络连接后重试。", false);
+      outputEl.textContent = "";
+    }).finally(function () {
+      sendBtn.disabled = false;
+      sendBtn.textContent = "发送测试请求";
+    });
+  });
+})();
+</script>
+</body>
+</html>

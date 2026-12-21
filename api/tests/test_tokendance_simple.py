@@ -14,6 +14,7 @@ import json
 import pytest
 
 from app.domain import tokendance as td
+from app.routers.tokendance import _aggregate
 from app.store import store
 from tests.conftest import API, auth
 from tests.test_tokendance_bind import KEY, USER, _bind, _submit
@@ -208,3 +209,32 @@ def test_admin_users_show_app_url_tokens(client, patched) -> None:
     row = next(item for item in page["items"] if item["accountId"] == "u-adm")
     assert row["appUrls"][0]["appUrl"] == "https://demo.example.com/app"
     assert row["appUrls"][0]["tokens"] == 100
+
+
+def test_app_urls_only_count_registered_track_works(client, patched) -> None:
+    """观猹红字：用户 Key 下非赛事项目的调用不算赛事数据。"""
+    assert _submit(client, "u-track").status_code == 200
+    rows = [
+        {
+            "user_id": USER,
+            "cost": 1,
+            "total_tokens": 100,
+            "app_url": "https://demo.example.com/app",
+            "created_at": "2026-12-19T06:34:58Z",
+        },
+        {
+            "user_id": USER,
+            "cost": 1,
+            "total_tokens": 999,
+            "app_url": "https://other.example.com/x",
+            "created_at": "2026-12-19T06:35:58Z",
+        },
+    ]
+    patched.setattr(td, "usage", lambda key, **kwargs: rows)
+    assert _bind(client, "u-track").status_code == 200
+    status = client.get(f"{API}/tokendance/status", headers=auth("u-track")).json()["data"]
+    buckets = {row["appUrl"]: row for row in status["usage"]["appUrls"]}
+    assert set(buckets) == {"https://demo.example.com/app", "https://other.example.com/x"}
+    assert buckets["https://demo.example.com/app"]["isTrack"] is True
+    assert buckets["https://other.example.com/x"]["isTrack"] is False
+    assert buckets["https://demo.example.com/app"]["tokens"] == 100

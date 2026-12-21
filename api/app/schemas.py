@@ -1207,6 +1207,27 @@ class TokendanceRefreshResult(BaseModel):
     refreshedAt: str
 
 
+class TokendanceClaimBatchIn(BaseModel):
+    """批量代兑 ¥58。`accountId` 留空则遍历已绑定且 Key 有效的账号。
+
+    用每位用户自己绑定的 Key 服务端代兑，路径与用户手动 `/claim` 完全一致；
+    串行执行、有上限，失败只记审计不影响后续账号。
+    """
+
+    accountId: str | None = Field(default=None, max_length=64)
+    # 串行打上游代兑（每人一次网络往返）：一次请求最多 30 个账号，
+    # 再多就要靠网关超时了，宁可运营多点几次。
+    limit: int = Field(default=10, ge=1, le=30)
+
+
+class TokendanceClaimBatchResult(BaseModel):
+    claimed: int
+    failed: int
+    skipped: int
+    noCode: int
+    finishedAt: str
+
+
 class TokendanceCheckItem(BaseModel):
     """投稿自检的一项。`blocking=False` 只提示不拦（比如演示地址与 App URL 不同域）。"""
 

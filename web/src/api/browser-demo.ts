@@ -28,6 +28,7 @@ const categories = [
   "其他",
 ];
 const demoWorks: Work[] = [
+  // 第 1 件是观猹赛道作品：appUrl 对应 mock 用量里的 work/1，用来演示绑定→领奖→统计链路。
   ["猫猫驾驶舱", "阿木", "AI 游戏", "让猫咪当你的副驾，用声音驾驶飞船穿过星云。"],
   ["浮岛书店", "林一", "AI 工具", "把读过的书，变成一座可以慢慢逛的云上书店。"],
   ["唱片时光机", "小磁带", "其他", "把一段回忆压成一张会唱歌的私人唱片。"],
@@ -49,8 +50,10 @@ const demoWorks: Work[] = [
   coverUrl: null,
   demoUrl: "https://example.com/",
   videoUrl: null,
-  tokenPay: false,
-    tokendanceTrack: false,
+  tokenPay: index === 0,
+  tokendanceTrack: index === 0,
+  appUrl: index === 0 ? "https://demo.example.com/vibe/work/1" : null,
+  modelSlug: index === 0 ? "glm-4.5-air" : null,
   author,
   authorId: `fixture-creator-${index}`,
   avatarUrl: null,
@@ -214,12 +217,14 @@ export const browserDemo = {
                 calls: 8,
                 cost: 1,
                 tokens: 83000,
+                isTrack: true,
               },
               {
                 appUrl: "https://demo.example.com/vibe/work/2",
                 calls: 4,
                 cost: 0.5,
                 tokens: 42000,
+                isTrack: false,
               },
             ]
           : [],

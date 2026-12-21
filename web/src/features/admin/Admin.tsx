@@ -2636,6 +2636,14 @@ function TokendancePayments() {
   );
 }
 
+type TdClaimBatch = {
+  claimed: number;
+  failed: number;
+  skipped: number;
+  noCode: number;
+  finishedAt: string;
+};
+
 const CODE_STATUS: Record<string, string> = {
   unused: "未发放",
   claimed: "已领取",
@@ -2726,6 +2734,25 @@ function TokendanceCodes() {
     }
   }
 
+  async function claimBatch() {
+    setBusy(true);
+    setNote("");
+    try {
+      const result = await call<TdClaimBatch>("/admin/tokendance/claim/batch", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setNote(
+        `代兑完成：成功 ${result.claimed}，失败 ${result.failed}，跳过 ${result.skipped}，无码 ${result.noCode}`,
+      );
+      list.reload();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "批量代兑失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function exportCsv() {
     setNote("");
     try {
@@ -2740,8 +2767,9 @@ function TokendanceCodes() {
   return (
     <Sect>
       <p className={styles.hint}>
-        参赛者在「我的」页自助领取，我们服务端代兑。重复导入同一枚码不会覆盖已用状态，
-        所以可以放心把整批再导一遍。面额必须按观猹发码时的真实面额填，不要沿用默认值。
+        参赛者在「我的」页自助领取 ¥58，我们服务端代兑；运营也可以在这里批量代兑。
+        重复导入同一枚码不会覆盖已用状态，所以可以放心把整批再导一遍。面额必须按观猹发码时的真实面额填，
+        不要沿用默认值。
       </p>
       {stats && (
         <p className={styles.hint}>
@@ -2825,6 +2853,9 @@ function TokendanceCodes() {
         </button>
         <button className="btn alt" onClick={() => void exportCsv()}>
           导出 CSV
+        </button>
+        <button className="btn" onClick={() => void claimBatch()} disabled={busy}>
+          {busy ? "代兑中…" : "批量代兑 ¥58"}
         </button>
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">全部状态</option>

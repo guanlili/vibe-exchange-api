@@ -328,7 +328,17 @@ def _usage_window() -> str:
     return f"{start.strftime('%Y%m%d')}-{current.strftime('%Y%m%d')}"
 
 
-def _aggregate(rows: list[dict[str, Any]]) -> tuple[int, int, dict, dict, str | None]:
+def _track_urls() -> set[str]:
+    return {
+        w.appUrl.strip()
+        for w in store.list_works()
+        if w.tokendanceTrack and w.appUrl and w.appUrl.strip()
+    }
+
+
+def _aggregate(
+    rows: list[dict[str, Any]], track_urls: set[str] | None = None
+) -> tuple[int, int, dict, dict, str | None]:
     cost = 0
     models: dict[str, dict[str, int]] = {}
     app_urls: dict[str, dict[str, int]] = {}
@@ -356,7 +366,10 @@ def _aggregate(rows: list[dict[str, Any]]) -> tuple[int, int, dict, dict, str | 
         model_bucket["calls"] += 1
         model_bucket["cost"] += item_cost
         if app_url:
-            bucket = app_urls.setdefault(app_url, {"calls": 0, "cost": 0, "tokens": 0})
+            is_track = track_urls is not None and app_url in track_urls
+            bucket = app_urls.setdefault(
+                app_url, {"calls": 0, "cost": 0, "tokens": 0, "isTrack": is_track}
+            )
             bucket["calls"] += 1
             bucket["cost"] += item_cost
             bucket["tokens"] += tokens
@@ -385,7 +398,7 @@ def _refresh_usage(account_id: str, key: str, *, force: bool = False) -> Tokenda
         if cached is not None and exc.kind in {"rate_limited", "unavailable"}:
             return cached
         raise _as_error(exc) from exc
-    calls, cost, models, app_urls, last = _aggregate(rows)
+    calls, cost, models, app_urls, last = _aggregate(rows, _track_urls())
     record = TokendanceUsageRecord(
         accountId=account_id,
         windowKey=USAGE_WINDOW,
@@ -419,6 +432,7 @@ def _usage_view(record: TokendanceUsageRecord | None) -> TokendanceUsageView:
             "calls": data.get("calls", 0),
             "cost": round(data.get("cost", 0) / td.MICRO_PER_YUAN, 2),
             "tokens": data.get("tokens", 0),
+            "isTrack": bool(data.get("isTrack", False)),
         }
         for url, data in sorted(record.appUrls.items(), key=lambda kv: kv[1].get("calls", 0), reverse=True)
     ]
