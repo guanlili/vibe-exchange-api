@@ -651,18 +651,18 @@ export function MePage() {
             )}
           </section>
 
-          <section className={`panel ${styles.share}`} aria-label="分享领票">
+          <section className={`panel ${styles.share}`} aria-label="邀请领票">
             <div className={styles.heading}>
-              <h2>分享得票</h2>
+              <h2>邀请好友得票</h2>
               <small>每日最多 3 张，每张 100 票</small>
             </div>
             <p className={styles.hint}>
-              把作品推荐给朋友，朋友点开你的链接就算一次有效分享，当天最多领 3 次。
+              把你的专属邀请链接发给朋友，朋友点开就算一次有效邀请，当天最多领 3 次。
             </p>
             {!shareOpen && (
               <p className={styles.hint}>
                 {phase === "before_open"
-                  ? "活动 12 月 21 日开盘后才能分享领票。"
+                  ? "活动 12 月 21 日开盘后才能邀请领票。"
                   : "已封榜锁仓，不能再领票。"}
               </p>
             )}
@@ -680,7 +680,7 @@ export function MePage() {
                   })
                 }
               >
-                {intent.isPending ? "生成中…" : "生成分享链接"}
+                {intent.isPending ? "生成中…" : "生成邀请链接"}
               </button>
               {intent.data && (
                 <button
@@ -688,7 +688,7 @@ export function MePage() {
                   disabled={claim.isPending || !intent.data.remainingToday}
                   onClick={() => claim.mutate(intent.data!.shareId)}
                 >
-                  {claim.isPending ? "领取中…" : "我已分享，领票"}
+                  {claim.isPending ? "领取中…" : "我已完成邀请，领票"}
                 </button>
               )}
             </div>

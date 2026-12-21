@@ -1339,7 +1339,7 @@ function GrantParams() {
         </button>
       </div>
       <div className={styles.row}>
-        <span>每日分享奖励上限</span>
+        <span>每日邀请奖励上限</span>
         <input
           type="number"
           min={0}

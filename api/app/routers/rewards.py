@@ -53,7 +53,7 @@ def create_share_intent(account: AccountDep, ctx: CtxDep) -> Envelope[ShareInten
     used = store.share_claims_today(account.accountId)
     if used >= params.share_daily_limit():
         raise conflict(
-            f"今天分享奖励已领满 {params.share_daily_limit()} 张", "SHARE_LIMIT"
+            f"今天邀请奖励已领满 {params.share_daily_limit()} 张", "SHARE_LIMIT"
         )
 
     intent = store.create_share_intent(account_id=account.accountId, ttl_seconds=24 * 3600)
@@ -82,17 +82,17 @@ def claim_share(
     used = store.share_claims_today(account.accountId)
     if used >= params.share_daily_limit():
         raise conflict(
-            f"今天分享奖励已领满 {params.share_daily_limit()} 张", "SHARE_LIMIT"
+            f"今天邀请奖励已领满 {params.share_daily_limit()} 张", "SHARE_LIMIT"
         )
 
     intent = store.redeem_share_intent(payload.shareId.strip(), account.accountId)
     if intent is None:
-        raise invalid("分享凭证无效、已使用或已过期", "SHARE_INTENT_INVALID")
+        raise invalid("邀请凭证无效、已使用或已过期", "SHARE_INTENT_INVALID")
 
     balance = store.claim_share_atomic(account.accountId, limit=params.share_daily_limit())
     if balance is None:
         raise conflict(
-            f"今天分享奖励已领满 {params.share_daily_limit()} 张", "SHARE_LIMIT"
+            f"今天邀请奖励已领满 {params.share_daily_limit()} 张", "SHARE_LIMIT"
         )
     store.add_event(account.accountId, "share.claim", payload={"intentId": intent.intentId}, ctx=ctx)
     store.add_audit(

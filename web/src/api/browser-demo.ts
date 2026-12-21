@@ -311,7 +311,7 @@ export const browserDemo = {
     };
   },
   shareClaim(shareId: string) {
-    if (!shareId) throw new Error("分享凭证无效");
+    if (!shareId) throw new Error("邀请凭证无效");
     const granted = sharedToday < 3 ? 1 : 0;
     if (granted) {
       sharedToday += 1;
