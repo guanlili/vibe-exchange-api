@@ -27,6 +27,7 @@ export function AccountForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
+  const [invite, setInvite] = useState(() => readInviteRef());
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
   const [note, setNote] = useState("");
@@ -62,6 +63,7 @@ export function AccountForm({
                 email: email.trim(),
                 password,
                 nickname: nickname.trim(),
+                inviteCode: invite.trim(),
               })
             : await resetPassword(email.trim(), code.trim(), password);
 
@@ -157,6 +159,20 @@ export function AccountForm({
 
       {mode === "register" && (
         <label className={styles.field}>
+          <span>邀请码（选填）</span>
+          <input
+            type="text"
+            autoComplete="off"
+            maxLength={120}
+            value={invite}
+            onChange={(e) => setInvite(e.target.value)}
+            placeholder="朋友给你的邀请码，没有就留空"
+          />
+        </label>
+      )}
+
+      {mode === "register" && (
+        <label className={styles.field}>
           <span>昵称（选填）</span>
           <input
             type="text"
@@ -185,9 +201,9 @@ export function AccountForm({
       {mode === "forgot" && !codeSent && (
         <p className={styles.hint}>填注册邮箱，我们发一封带 6 位验证码的信；改完密码直接登录。</p>
       )}
-      {mode === "register" && readInviteRef() && (
+      {mode === "register" && (invite.trim() || readInviteRef()) && (
         <p className={styles.hint}>
-          你是通过朋友的邀请链接进来的：注册成功后你和朋友各得 300 算力币。
+          带邀请码注册成功，你和朋友各得 300 算力币（1 算力币 = 1 票）。邀请码不对就用不了，不会影响正常注册。
         </p>
       )}
       {note && <p className={styles.hint}>{note}</p>}

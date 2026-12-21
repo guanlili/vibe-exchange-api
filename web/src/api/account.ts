@@ -55,9 +55,12 @@ export function registerAccount(input: {
   email: string;
   password: string;
   nickname?: string;
+  /** 手填的邀请码优先；没填就用链接里带下来的 ref */
+  inviteCode?: string;
 }): Promise<Session> {
   // 点邀请链接进来的新用户：把 ref 换成邀请码一起提交，后端据此给双方各发 300 算力币
-  return post<Session>("/auth/register", { ...input, inviteCode: readInviteRef() }).then(
+  const inviteCode = input.inviteCode?.trim() || readInviteRef();
+  return post<Session>("/auth/register", { ...input, inviteCode }).then(
     (session) => {
       if (session.inviteGranted) clearInviteRef();
       return session;

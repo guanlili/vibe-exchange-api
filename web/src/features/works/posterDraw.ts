@@ -63,9 +63,17 @@ export function resetPoster() {
   loadImage = browserImage;
 }
 
-export function workLink(workId: string, origin = location.origin, pathname = location.pathname): string {
-  // hash 路由：作品是靠 ?panel=<id> 打开的，分享出去必须带上
-  return `${origin}${pathname}#/?panel=${encodeURIComponent(workId)}`;
+export function workLink(
+  workId: string,
+  ref = "",
+  origin = location.origin,
+  pathname = location.pathname,
+): string {
+  // hash 路由：作品是靠 ?panel=<id> 打开的，分享出去必须带上。
+  // 邀请码放在 # 之前：活动站启动时从 location.search 读 ref，先存再谈路由。
+  const code = ref.trim();
+  const invite = code ? `?ref=${encodeURIComponent(code)}` : "";
+  return `${origin}${pathname}${invite}#/?panel=${encodeURIComponent(workId)}`;
 }
 
 function wrapAll(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {

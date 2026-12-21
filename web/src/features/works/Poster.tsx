@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import type { Work } from "../../api/client";
+import { useQuery } from "@tanstack/react-query";
+import { api, type Work } from "../../api/client";
+import { useAuth } from "../../components/auth";
 import { Dialog } from "../../components/Dialog";
 import { drawPoster, workLink, type PosterImage } from "./posterDraw";
 import styles from "./Poster.module.css";
@@ -24,10 +26,19 @@ function loadCover(url: string | null | undefined): Promise<PosterImage | null> 
 }
 
 export function PosterPanel({ work, back }: { work: Work; back: () => void }) {
+  const { signedIn } = useAuth();
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const link = workLink(work.workId);
+  // 分享者自己的邀请码：顺手把作品海报也变成拉新入口，谁扫到就归到谁
+  const report = useQuery({
+    queryKey: ["investorReport"],
+    queryFn: api.investorReport,
+    enabled: signedIn,
+    retry: false,
+  });
+  const inviteCode = signedIn ? (report.data?.inviteCode ?? "") : "";
+  const link = workLink(work.workId, inviteCode);
 
   useEffect(() => {
     let alive = true;
@@ -49,7 +60,7 @@ export function PosterPanel({ work, back }: { work: Work; back: () => void }) {
     return () => {
       alive = false;
     };
-  }, [work.workId]);
+  }, [work.workId, inviteCode]);
 
   async function save() {
     setNote("");

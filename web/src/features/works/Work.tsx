@@ -158,11 +158,15 @@ export function WorkDialog({ workId }: { workId: string }) {
           {w.demoUrl.startsWith("/api/") ? "演示视频" : "在线演示"}
         </strong>
         <span>
-          <a href={w.demoUrl} target="_blank" rel="noreferrer">
-            {w.demoUrl.startsWith("/api/")
-              ? "▶ 打开演示视频"
-              : "打开演示地址 ↗"}
-          </a>
+          {self ? (
+            <span>这是你自己的作品，不用自己玩；作品页地址已在后台登记。</span>
+          ) : (
+            <a href={w.demoUrl} target="_blank" rel="noreferrer">
+              {w.demoUrl.startsWith("/api/")
+                ? "▶ 打开演示视频"
+                : "打开演示地址 ↗"}
+            </a>
+          )}
         </span>
       </div>
       <p>
