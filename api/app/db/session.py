@@ -85,6 +85,26 @@ def session() -> Iterator[Session]:
         db.close()
 
 
+@contextmanager
+def read_only() -> Iterator[Session]:
+    """只读一次：查完回滚，不产生提交。
+
+    给「每个请求都要查一下账号」这类热路径用：`session()` 即使只做 SELECT 也会
+    BEGIN/COMMIT 一次，双 worker + 每次轮询三次查询，等于白白多出一堆事务。
+    注意：block 里必须把需要的字段全部取出来（本函数返回即回滚），
+    回滚后再碰 ORM 对象会因过期而报 DetachedInstanceError。
+    """
+    if _factory is None:
+        engine()
+    assert _factory is not None
+    db = _factory()
+    try:
+        yield db
+    finally:
+        db.rollback()
+        db.close()
+
+
 def reset_engine() -> None:
     global _engine, _factory, _url
     if _engine is not None:

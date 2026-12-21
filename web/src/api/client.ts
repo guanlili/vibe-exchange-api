@@ -13,6 +13,9 @@ type OkContent<K extends keyof operations> =
     : never;
 type Data<K extends keyof operations> =
   OkContent<K> extends { data: infer D } ? D : never;
+// 大厅/榜单一次拉多少件（后端上限 50）
+export const PAGE_SIZE = 24;
+
 export type Rankings = Data<"getRankings">;
 export type Work = Data<"getWork">;
 export type WorkPage = Data<"listWorks">;
@@ -163,7 +166,9 @@ export const api = {
       ? Promise.resolve(browserDemo.list(filters, cursor))
       : unwrap(
           client.GET(`${base}/works`, {
-            params: { path, query: { ...filters, cursor, limit: 12 } },
+            // 一次 24 件：大厅的洗牌只在一页内生效，页太小会让第 N 页之后的作品
+            // 永远沉在后面（作品超 12 件时 12 这个值就不够用了）。后端上限 50。
+            params: { path, query: { ...filters, cursor, limit: PAGE_SIZE } },
           }),
         ),
   random: (filters: Filters, exclude?: string) =>

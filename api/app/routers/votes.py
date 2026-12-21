@@ -282,44 +282,22 @@ def reallocate(
     if to_work_id is None:
         assert_refund_keeps_diversification(store.distinct_holdings(account.accountId))
 
-    # 条件撤出：并发改投时只有一笔能撤走同一份持仓，避免退款退两遍
-    if not store.try_take_holding(account.accountId, from_work_id, amount):
-        raise invalid("改投金额超过该作品当前持仓", "REALLOCATE_OVER")
-    if to_work_id:
-        store.add_holding(account.accountId, to_work_id, amount)
-        balance = account.balance
-    else:
-        balance = store.add_balance(account.accountId, amount)
-    used = store.bump_reallocations(account.accountId)
-
     from_work = store.get_work(from_work_id)
     from_label = f"{from_work.number} {from_work.title}" if from_work else from_work_id
-    if to_work_id:
-        store.add_ledger(
-            account.accountId,
-            "reallocate.out",
-            -amount,
-            balance,
-            work_id=from_work_id,
-            memo=f"改投撤出 {from_label}",
-        )
-        store.add_ledger(
-            account.accountId,
-            "reallocate.in",
-            amount,
-            balance,
-            work_id=to_work_id,
-            memo=f"改投转入 {to_work.number} {to_work.title}",
-        )
-    else:
-        store.add_ledger(
-            account.accountId,
-            "reallocate.refund",
-            amount,
-            balance,
-            work_id=from_work_id,
-            memo=f"改投回余额：撤出 {from_label}",
-        )
+    to_label = f"{to_work.number} {to_work.title}" if to_work else None
+
+    # 次数自增、撤出、转入/回余额、记流水在同一个事务里完成：
+    # 早先这四步各自提交，中间失败会留下「仓位撤走了、钱和流水都没有」的账；
+    # 次数也改成条件 UPDATE，并发改投不会突破上限。
+    balance, used = store.reallocate_atomic(
+        account_id=account.accountId,
+        from_work_id=from_work_id,
+        to_work_id=to_work_id,
+        amount=amount,
+        limit=event_config.reallocation_limit,
+        memo_from=f"改投撤出 {from_label}" if to_work_id else f"改投回余额：撤出 {from_label}",
+        memo_to=f"改投转入 {to_label}" if to_label else None,
+    )
 
     result = _wallet(account.accountId, balance, used)
     if key:

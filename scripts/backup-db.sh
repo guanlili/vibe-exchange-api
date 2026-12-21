@@ -30,6 +30,17 @@ fi
 
 echo "$(date '+%F %T') 备份完成 $target ${size}B / ${tables} 张表"
 
+# .env 必须一起备：`VIBE_KEY_ENC_SECRET` 丢了，所有已绑定观猹 Key 的密文永远解不开，
+# 库恢复回来也只剩一堆无法使用的绑定。文件小、日增量可忽略，权限按 600 收着。
+env_src="$(pwd)/.env"
+if [ -f "$env_src" ]; then
+  env_target="$BACKUP_DIR/vibe-env-$stamp.env"
+  install -m 600 "$env_src" "$env_target"
+  echo "$(date '+%F %T') 配置备份完成 $env_target"
+else
+  echo "$(date '+%F %T') 未找到 $env_src，跳过配置备份" >&2
+fi
+
 # 媒体（投稿封面 / 演示视频）在 Docker 命名卷里，不在库里：只备库的话，恢复回来是一堆
 # 指向 /media/<uuid> 的地址，图却已经没了。卷内文件数（容器内 find）与包内文件数
 # （tar tzf 去掉目录项）对不上，就说明这包是残的，宁可报错也别留个看着像成功的空包。
@@ -47,3 +58,4 @@ echo "$(date '+%F %T') 媒体备份完成 $media_target ${media_size}B / ${in_ta
 
 find "$BACKUP_DIR" -name 'vibe-2*.sql.gz' -mtime +"$KEEP_DAYS" -print -delete
 find "$BACKUP_DIR" -name 'vibe-media-*.tar.gz' -mtime +"$KEEP_DAYS" -print -delete
+find "$BACKUP_DIR" -name 'vibe-env-*.env' -mtime +"$KEEP_DAYS" -print -delete

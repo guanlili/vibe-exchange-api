@@ -22,6 +22,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import beijing_day, event_config
 from app.db import engine as db_engine, session as db_session
+from app.db.session import read_only as db_read_only
 from app.db.tables import (
     AdminUserRow,
     AuditRow,
@@ -49,7 +50,7 @@ from app.db.tables import (
     WorkRow,
 )
 from app.domain.clock import iso, now
-from app.errors import conflict
+from app.errors import conflict, invalid
 from app.models import (
     AccountRecord,
     AdminAccountRecord,
@@ -148,6 +149,24 @@ class SqlStore:
             "CREATE UNIQUE INDEX IF NOT EXISTS ux_redemption_codes_active_account"
             " ON event_redemption_codes (account_id)"
             " WHERE account_id IS NOT NULL AND status IN ('claimed','redeemed','pending')",
+            # 大厅列表、后台作品列表都按状态筛 + 按时间倒序翻页
+            "CREATE INDEX IF NOT EXISTS ix_works_status_created"
+            " ON event_works (status, created_at)",
+            # 我的持仓 / 我的作品：都按账号取
+            "CREATE INDEX IF NOT EXISTS ix_holdings_account ON event_holdings (account_id)",
+            "CREATE INDEX IF NOT EXISTS ix_investments_account_status"
+            " ON event_investments (account_id, status)",
+            # 榜单的 GROUP BY work_id 与单件作品票数
+            "CREATE INDEX IF NOT EXISTS ix_investments_work_status"
+            " ON event_investments (work_id, status)",
+            # 钱包流水：按账号倒序取最近 N 条
+            "CREATE INDEX IF NOT EXISTS ix_wallet_ledger_uid_created"
+            " ON event_wallet_ledger (uid, created_at)",
+            # 观猹充值记录与用户行为流：后台按账号查
+            "CREATE INDEX IF NOT EXISTS ix_tokendance_payments_account"
+            " ON event_tokendance_payments (account_id, created_at)",
+            "CREATE INDEX IF NOT EXISTS ix_user_events_uid_created"
+            " ON event_user_events (uid, created_at)",
         ]
         wanted: dict[str, dict[str, str]] = {
             "event_users": {
@@ -259,6 +278,25 @@ class SqlStore:
         avatar_url: str | None = None,
     ) -> AccountRecord:
         stamp = _now()
+        # 快路径：账号已存在、也没有要补的字段和设备关系 → 只读一次就返回。
+        # 之前每个带身份的请求都会开一个会提交的写事务（SELECT 用户 + SELECT 设备 + COMMIT），
+        # 60 秒轮询 × 多个接口，等于给库白白加热；真实写入的情况本来就少。
+        with db_read_only() as ro:
+            row = ro.get(UserRow, account_id)
+            if row is not None:
+                dirty = (
+                    (nickname and row.nickname != nickname)
+                    or (avatar_url and not row.avatar_url)
+                    or (source == "sso" and row.source != "sso")
+                    or (device_id and not row.device_id)
+                    or (
+                        device_id
+                        and ro.get(DeviceBindingRow, {"device_id": device_id, "uid": account_id})
+                        is None
+                    )
+                )
+                if not dirty:
+                    return self._account(row)
         with db_session() as s:
             row = s.get(UserRow, account_id)
             created = row is None
@@ -1599,6 +1637,136 @@ class SqlStore:
                 .execution_options(synchronize_session=False)
             )
             return (result.rowcount or 0) == 1
+
+    def reallocate_atomic(
+        self,
+        *,
+        account_id: str,
+        from_work_id: str,
+        to_work_id: str | None,
+        amount: int,
+        limit: int,
+        memo_from: str,
+        memo_to: str | None = None,
+    ) -> tuple[int, int]:
+        """改投一步落地：次数自增 + 撤出 + 转入（或回余额）+ 记流水，同一个事务。
+
+        早先这四步各是一个事务：撤出走条件 UPDATE（并发安全），但随后
+        `add_holding` / `add_balance` / `bump_reallocations` / `add_ledger` 分三次提交。
+        中间任何一步失败（进程被杀、容器重启、DB 抖动）都会留下「持仓被撤走、
+        余额没进、流水也没有」的账，只能人工按日志补。注资早就改成了单事务
+        （`invest_atomic`），改投这一步一直漏着。
+
+        次数上限也在这里兜：`reallocations_used < limit` 写在条件 UPDATE 里，
+        并发两笔同时通过预检时只有一笔能加成功，不会出现「上限 3 次实际改了 5 次」。
+        """
+        if amount <= 0:
+            raise invalid("改投金额必须大于 0", "REALLOCATE_INVALID")
+        stamp = _now()
+        with db_session() as s:
+            bumped = s.execute(
+                update(UserRow)
+                .where(UserRow.uid == account_id, UserRow.reallocations_used < limit)
+                .values(reallocations_used=UserRow.reallocations_used + 1)
+                .execution_options(synchronize_session=False)
+            )
+            if (bumped.rowcount or 0) != 1:
+                user = s.get(UserRow, account_id)
+                if user is None:
+                    raise conflict("账号状态异常，这次改投已取消")
+                raise conflict(
+                    f"改投次数已用完（上限 {limit} 次）", "REALLOCATE_EXHAUSTED"
+                )
+
+            took = s.execute(
+                update(HoldingRow)
+                .where(
+                    HoldingRow.account_id == account_id,
+                    HoldingRow.work_id == from_work_id,
+                    HoldingRow.amount >= amount,
+                )
+                .values(amount=HoldingRow.amount - amount, updated_at=stamp)
+                .execution_options(synchronize_session=False)
+            )
+            if (took.rowcount or 0) != 1:
+                # 抛错让整个事务回滚，别留下「次数加了、仓位没动」
+                raise invalid("改投金额超过该作品当前持仓", "REALLOCATE_OVER")
+
+            if to_work_id:
+                moved = s.execute(
+                    update(HoldingRow)
+                    .where(
+                        HoldingRow.account_id == account_id,
+                        HoldingRow.work_id == to_work_id,
+                    )
+                    .values(amount=HoldingRow.amount + amount, updated_at=stamp)
+                    .execution_options(synchronize_session=False)
+                )
+                if (moved.rowcount or 0) == 0:
+                    s.add(
+                        HoldingRow(
+                            account_id=account_id,
+                            work_id=to_work_id,
+                            amount=amount,
+                            updated_at=stamp,
+                        )
+                    )
+            else:
+                s.execute(
+                    update(UserRow)
+                    .where(UserRow.uid == account_id)
+                    .values(balance=UserRow.balance + amount)
+                    .execution_options(synchronize_session=False)
+                )
+
+            s.flush()
+            user = s.get(UserRow, account_id)
+            if user is None:
+                raise conflict("账号状态异常，这次改投已取消")
+            balance = int(user.balance)
+            used = int(user.reallocations_used or 0)
+
+            # 流水口径与旧实现保持一致：改投到另一件作品记「撤出 + 转入」两条，
+            # 改回余额只记一条退款，避免历史账本出现两种画法。
+            if to_work_id:
+                s.add(
+                    LedgerRow(
+                        ledger_id=uuid.uuid4().hex,
+                        uid=account_id,
+                        kind="reallocate.out",
+                        delta=-amount,
+                        balance_after=balance,
+                        work_id=from_work_id,
+                        memo=memo_from,
+                        created_at=stamp,
+                    )
+                )
+                s.add(
+                    LedgerRow(
+                        ledger_id=uuid.uuid4().hex,
+                        uid=account_id,
+                        kind="reallocate.in",
+                        delta=amount,
+                        balance_after=balance,
+                        work_id=to_work_id,
+                        memo=memo_to,
+                        created_at=stamp,
+                    )
+                )
+            else:
+                s.add(
+                    LedgerRow(
+                        ledger_id=uuid.uuid4().hex,
+                        uid=account_id,
+                        kind="reallocate.refund",
+                        delta=amount,
+                        balance_after=balance,
+                        work_id=from_work_id,
+                        memo=memo_from,
+                        created_at=stamp,
+                    )
+                )
+        return balance, used
 
     def votes_for(self, work_id: str) -> int:
         with db_session() as s:

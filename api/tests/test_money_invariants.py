@@ -212,3 +212,141 @@ def test_share_claim_atomic_respects_daily_limit() -> None:
     assert store.share_claims_today(uid) == 3
     assert store.account(uid).balance == before + 3 * 100
     assert _ledger_total(uid) == store.account(uid).balance  # 每张都有流水，金额对得上
+
+
+# —— 改投原子化 / 次数上限 / 索引 / 账号只读快路径（2026-12-21 第二批） ——
+
+
+def test_reallocate_atomic_rolls_back_quota_when_move_fails() -> None:
+    """改投金额超过持仓时必须整体回滚：次数不能白烧一次。
+
+    次数自增放在撤出之前（这样并发也不会突破上限），所以「撤出失败」这条路上
+    如果没回滚，用户会被扣掉一次改投机会却什么也没发生。
+    """
+    from app.errors import ApiError
+
+    _account("inv-atomic", 300)
+    assert store.invest_atomic(
+        account_id="inv-atomic", work_id="w-1", amount=100, comment="只押一百"
+    )
+    before_used = store.account("inv-atomic").reallocationsUsed
+    before_ledger = len(store.list_ledger("inv-atomic", limit=50))
+
+    with pytest.raises(ApiError) as caught:
+        store.reallocate_atomic(
+            account_id="inv-atomic",
+            from_work_id="w-1",
+            to_work_id="w-2",
+            amount=500,
+            limit=99,
+            memo_from="改投撤出",
+            memo_to="改投转入",
+        )
+    assert caught.value.code == "REALLOCATE_OVER"
+    assert store.account("inv-atomic").reallocationsUsed == before_used
+    assert store.holding("inv-atomic", "w-1") == 100
+    assert store.holding("inv-atomic", "w-2") == 0
+    assert len(store.list_ledger("inv-atomic", limit=50)) == before_ledger
+
+
+def test_reallocate_atomic_enforces_limit_itself() -> None:
+    """上限判断放进原子方法里，不再依赖路由拿到的账号快照。
+
+    路由那边读到的 `reallocationsUsed` 是请求开始时拍的快照，两个并发请求
+    会读到同一个值都通过预检；真正的闸门必须是条件更新。
+    """
+    from app.errors import ApiError
+
+    _account("inv-limit", 300)
+    assert store.invest_atomic(
+        account_id="inv-limit", work_id="w-1", amount=100, comment="押一百"
+    )
+    balance, used = store.reallocate_atomic(
+        account_id="inv-limit",
+        from_work_id="w-1",
+        to_work_id="w-2",
+        amount=40,
+        limit=1,
+        memo_from="改投撤出",
+        memo_to="改投转入",
+    )
+    assert used == 1
+    with pytest.raises(ApiError) as caught:
+        store.reallocate_atomic(
+            account_id="inv-limit",
+            from_work_id="w-1",
+            to_work_id="w-3",
+            amount=40,
+            limit=1,
+            memo_from="改投撤出",
+            memo_to="改投转入",
+        )
+    assert caught.value.code == "REALLOCATE_EXHAUSTED"
+    assert store.holding("inv-limit", "w-1") == 60
+    assert store.holding("inv-limit", "w-3") == 0
+
+
+def test_reallocate_atomic_refund_returns_money_and_keeps_books() -> None:
+    """改回余额：钱回到余额，且余额 = 流水累加（不出现只改对象不落流水）。"""
+    _account("inv-refund", 300)
+    assert store.invest_atomic(
+        account_id="inv-refund", work_id="w-1", amount=100, comment="押一百"
+    )
+    balance, used = store.reallocate_atomic(
+        account_id="inv-refund",
+        from_work_id="w-1",
+        to_work_id=None,
+        amount=100,
+        limit=5,
+        memo_from="改投回余额：撤出 w-1",
+    )
+    assert (balance, used) == (300, 1)
+    assert store.holding("inv-refund", "w-1") == 0
+    assert _assets("inv-refund") == 300
+    assert store.account("inv-refund").balance == _ledger_total("inv-refund")
+    refunds = [
+        row for row in store.list_ledger("inv-refund", limit=50) if row.kind == "reallocate.refund"
+    ]
+    assert refunds and refunds[0].delta == 100
+
+
+def test_business_indexes_exist_after_migrate() -> None:
+    """读接口的过滤列必须有索引：上线初期看不出，量一上来就是全表扫。"""
+    from sqlalchemy import text
+
+    from app.db.session import read_only
+
+    # 线上索引由 prestart 的 migrate() 建，测试夹具只 create_all，这里显式跑一次
+    store.migrate()
+    with read_only() as session:
+        names = {
+            str(row[0])
+            for row in session.execute(text("SELECT name FROM sqlite_master WHERE type = 'index'"))
+        }
+    for wanted in (
+        "ix_works_status_created",
+        "ix_holdings_account",
+        "ix_investments_account_status",
+        "ix_investments_work_status",
+        "ix_wallet_ledger_uid_created",
+        "ix_tokendance_payments_account",
+        "ix_user_events_uid_created",
+    ):
+        assert wanted in names, f"缺少索引 {wanted}"
+
+
+def test_account_repeat_call_keeps_single_device_binding() -> None:
+    """账号读取走只读快路径后，重复调用仍只绑一次设备、不改昵称。"""
+    from sqlalchemy import text
+
+    from app.db.session import read_only
+
+    first = store.account("inv-dev", "阿梨", device_id="dev-1", source="local")
+    second = store.account("inv-dev", "阿梨", device_id="dev-1", source="local")
+    assert first.nickname == second.nickname == "阿梨"
+    assert first.createdAt == second.createdAt
+    with read_only() as session:
+        count = session.execute(
+            text("SELECT COUNT(*) FROM event_device_bindings WHERE uid = 'inv-dev'")
+        ).scalar()
+    assert count == 1

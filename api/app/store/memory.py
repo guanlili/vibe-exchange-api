@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 from app.config import beijing_day, event_config
 from app.domain.clock import iso, now
-from app.errors import conflict
+from app.errors import conflict, invalid
 from app.models import (
     AccountRecord,
     AdminAccountRecord,
@@ -633,6 +633,61 @@ class Store:
         else:
             self.holdings.pop(key, None)
         return True
+
+    def reallocate_atomic(
+        self,
+        *,
+        account_id: str,
+        from_work_id: str,
+        to_work_id: str | None,
+        amount: int,
+        limit: int,
+        memo_from: str,
+        memo_to: str | None = None,
+    ) -> tuple[int, int]:
+        """改投一步落地（内存版）：先把所有条件校验完，再一次性改状态。
+
+        内存实现没有事务回滚，所以校验必须全部前置：任何一步不通过就抛错，
+        此时还没有动过持仓/余额/次数，等价于 SQL 版的事务回滚。
+        """
+        if amount <= 0:
+            raise invalid("改投金额必须大于 0", "REALLOCATE_INVALID")
+        record = self.accounts.get(account_id)
+        if record is None:
+            raise conflict("账号状态异常，这次改投已取消")
+        if record.reallocationsUsed >= limit:
+            raise conflict(f"改投次数已用完（上限 {limit} 次）", "REALLOCATE_EXHAUSTED")
+        key = (account_id, from_work_id)
+        current = self.holdings.get(key, 0)
+        if current < amount:
+            raise invalid("改投金额超过该作品当前持仓", "REALLOCATE_OVER")
+
+        left = current - amount
+        if left > 0:
+            self.holdings[key] = left
+        else:
+            self.holdings.pop(key, None)
+
+        if to_work_id:
+            target = (account_id, to_work_id)
+            self.holdings[target] = self.holdings.get(target, 0) + amount
+        else:
+            record.balance += amount
+        record.reallocationsUsed += 1
+        balance = record.balance
+        used = record.reallocationsUsed
+
+        def ledger(kind: str, delta: int, work_id: str, memo: str | None) -> None:
+            self.add_ledger(
+                account_id, kind, delta, balance, work_id=work_id, memo=memo
+            )
+
+        if to_work_id:
+            ledger("reallocate.out", -amount, from_work_id, memo_from)
+            ledger("reallocate.in", amount, to_work_id, memo_to)
+        else:
+            ledger("reallocate.refund", amount, from_work_id, memo_from)
+        return balance, used
 
     def votes_for(self, work_id: str) -> int:
         return sum(
