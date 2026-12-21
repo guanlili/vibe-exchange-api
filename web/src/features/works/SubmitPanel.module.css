@@ -182,3 +182,27 @@
   color: var(--dim);
   font-weight: 400;
 }
+/* 复选框行：全局 .investment input 是给文本框的（block + 100% 宽 + 12px 内距），
+   直接套在 checkbox 上会变成一整行 506px 的怪块悬在文案上方；.investment label
+   又会把整行染成金色。挂上 :global 前缀抬权重，不依赖样式表加载顺序。 */
+:global(.investment) label.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: 15px;
+  color: var(--ivory);
+  cursor: pointer;
+}
+:global(.investment) label.checkRow input[type="checkbox"] {
+  display: inline-block;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  accent-color: var(--gold);
+  cursor: pointer;
+}

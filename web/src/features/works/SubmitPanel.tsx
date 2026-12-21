@@ -435,14 +435,14 @@ export function SubmitPanel() {
             </i>
           </span>
           {canTrack ? (
-            <span>
+            <label className={styles.checkRow}>
               <input
                 type="checkbox"
                 checked={track}
                 onChange={(e) => set({ tokendanceTrack: e.target.checked })}
               />
-              这件作品参加 2026 Token 老吃家
-            </span>
+              <span>这件作品参加 2026 Token 老吃家</span>
+            </label>
           ) : (
             <p>
               视频类作品不参评 2026 Token
@@ -500,14 +500,14 @@ export function SubmitPanel() {
             </>
           )}
           {canTrack && (
-            <span>
+            <label className={styles.checkRow}>
               <input
                 type="checkbox"
                 checked={tokenPay}
                 onChange={(e) => set({ tokenPay: e.target.checked })}
               />
-              我的作品已接入 TokenPay（自检）
-            </span>
+              <span>我的作品已接入 TokenPay（自检）</span>
+            </label>
           )}
         </div>
 
