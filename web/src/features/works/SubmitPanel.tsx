@@ -6,6 +6,7 @@ import { signIn, useAuth } from "../../components/auth";
 import { useNavigation } from "../../components/navigation";
 import { useMarket } from "../market/Market";
 import { Cover } from "./Work";
+import { buildTokenDancePrompt, validAppUrl } from "./tokendance-prompt";
 import styles from "./SubmitPanel.module.css";
 
 type Upload = { url: string; name: string } | null;
@@ -81,6 +82,53 @@ async function prepareCover(
     type: mime,
   });
   return { data: await readAsBase64(shrunk), type: mime };
+}
+
+function PromptCopy({ prompt }: { prompt: string }) {
+  const [status, setStatus] = useState<
+    "idle" | "copying" | "copied" | "manual"
+  >("idle");
+
+  async function copy() {
+    setStatus("copying");
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setStatus("copied");
+    } catch {
+      setStatus("manual");
+    }
+  }
+
+  return (
+    <div className={styles.promptCopy}>
+      <button
+        className="btn alt"
+        type="button"
+        disabled={!prompt || status === "copying"}
+        onClick={copy}
+      >
+        复制接入提示词
+      </button>
+      <p role="status">
+        {!prompt
+          ? "请先填写有效的作品 App URL 和模型 ID。"
+          : status === "manual"
+            ? "浏览器未允许自动复制，请选中下方提示词手动复制。"
+            : status === "copied"
+              ? "已复制，粘贴给项目里的 AI 编程助手即可。"
+              : "提示词会带上作品地址和模型 ID，无需提供 API Key。"}
+      </p>
+      {status === "manual" && (
+        <textarea
+          aria-label="接入提示词"
+          readOnly
+          rows={6}
+          value={prompt}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      )}
+    </div>
+  );
 }
 
 export function SubmitPanel() {
@@ -170,8 +218,7 @@ export function SubmitPanel() {
   const track = canTrack && fields.tokendanceTrack;
   const appUrl = fields.appUrl.trim();
   const modelSlug = fields.modelSlug.trim();
-  const appUrlReady =
-    /^https?:\/\/[^\s]+$/.test(appUrl) && !appUrl.includes("#");
+  const appUrlReady = validAppUrl(appUrl);
   const trackReady = !track || (appUrlReady && modelSlug.length > 0);
   const valid =
     fields.title.trim().length >= 2 &&
@@ -496,52 +543,42 @@ export function SubmitPanel() {
           )}
           {track && (
             <>
-              <input
-                type="url"
-                required
-                value={fields.appUrl}
-                onChange={(e) => set({ appUrl: e.target.value })}
-                placeholder="作品在线地址，逐字和作品里 X-App-URL 保持一致（https://…）"
-              />
-              {fields.appUrl.trim() && !appUrlReady && (
+              <label>
+                作品 App URL
+                <input
+                  type="url"
+                  required
+                  value={fields.appUrl}
+                  onChange={(e) => set({ appUrl: e.target.value })}
+                  placeholder="https://example.com/game"
+                />
+              </label>
+              {appUrl && !appUrlReady ? (
+                <p role="alert">
+                  请填写完整的 HTTP 或 HTTPS 地址，限 300 个字符，不含
+                  #、账号密码或密钥。
+                </p>
+              ) : (
                 <p>
-                  要写完整地址（http:// 或 https:// 开头），且不要带 #
-                  号——观猹按完整地址统计调用，少一段就对不上。
+                  观猹按这个地址统计用量。登记后不可修改，请确认路径和末尾斜杠。
                 </p>
               )}
-              <input
-                required
-                maxLength={64}
-                value={fields.modelSlug}
-                onChange={(e) => set({ modelSlug: e.target.value })}
-                placeholder="作品用的模型，例如 deepseek-v3.2 / glm-4.6"
+              <label>
+                固定模型 ID
+                <input
+                  required
+                  maxLength={64}
+                  value={fields.modelSlug}
+                  onChange={(e) => set({ modelSlug: e.target.value })}
+                  placeholder="例如 deepseek-v3.2"
+                />
+              </label>
+              <PromptCopy
+                key={JSON.stringify([appUrl, modelSlug])}
+                prompt={
+                  trackReady ? buildTokenDancePrompt(appUrl, modelSlug) : ""
+                }
               />
-              <details>
-                <summary>接入 TokenPay 要做什么（含可复制提示词）</summary>
-                <ol>
-                  <li>
-                    玩家从活动站「我的」页复制自己的明文观猹
-                    Key，填到作品里；作品直连观猹网关，不做代理、不做自建授权。
-                  </li>
-                  <li>
-                    每次调模型都带上 <code>X-App-URL</code>
-                    ，值就是上面填的这个地址，一个字都不要改。
-                  </li>
-                  <li>
-                    地址登记后不能改：观猹按完整地址归集调用，改地址历史数据不会迁移过来。
-                  </li>
-                </ol>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(
-                      `请给这个作品接入 TokenPay（观猹）：玩家先在活动站「我的」页绑定并复制自己的明文 Key，填到作品里（作品不做代理、不做自建授权）。作品直接 POST https://tokendance.space/gateway/v1/chat/completions（OpenAI 兼容），每次请求带 Authorization: Bearer <玩家Key> 和 X-App-URL: ${appUrl || "<作品地址>"}，用量按完整 App URL 归集到本作品。Key 不写日志、不进 URL、不上传第三方；模型固定，玩家可切换模型不要提供。作品地址已登记，不要改动。`,
-                    )
-                  }
-                >
-                  复制接入提示词
-                </button>
-              </details>
             </>
           )}
           {canTrack && (
