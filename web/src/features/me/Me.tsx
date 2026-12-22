@@ -69,7 +69,6 @@ export function MePage() {
   const [tdCode, setTdCode] = useState("");
   const [tdState, setTdState] = useState("");
   const [tdNote, setTdNote] = useState("");
-  const [tdClaim, setTdClaim] = useState("");
   // 移动端浏览器会把「异步回调里 window.open」当弹窗直接拦掉，一条也不开。
   // 所以统一在本标签跳转：state 先落 sessionStorage，跳回来重载还能接上。
   const authorize = useMutation({
@@ -120,22 +119,6 @@ export function MePage() {
       void cache.invalidateQueries({ queryKey: ["tokendance"] });
     },
     onError: (e: Error) => setTdNote(e.message),
-  });
-  const unbind = useMutation({
-    mutationFn: api.tokendanceUnbind,
-    onSuccess: () => {
-      setTdNote("已解绑。建议同时去观猹控制台把这把 Key 删掉，官方没有代删接口。");
-      void cache.invalidateQueries({ queryKey: ["tokendance"] });
-    },
-    onError: (e: Error) => setTdNote(e.message),
-  });
-  const redeem = useMutation({
-    mutationFn: api.tokendanceClaim,
-    onSuccess: (data) => {
-      setTdClaim(`${data.message} 当前余额 ¥${data.balance.toFixed(2)}`);
-      void cache.invalidateQueries({ queryKey: ["tokendance"] });
-    },
-    onError: (e: Error) => setTdClaim(e.message),
   });
 
   // 登录账号的凭据状态：决定显示「设置密码」还是「修改密码」
@@ -476,31 +459,6 @@ export function MePage() {
                   </p>
                 )}
                 </div>
-                <div className={styles.actions}>
-                  <button
-                    className="btn alt"
-                    disabled={redeem.isPending || !tdStatus.data.claim.eligible}
-                    onClick={() => redeem.mutate()}
-                  >
-                    {redeem.isPending
-                      ? "领取中…"
-                      : tdStatus.data.claim.eligible
-                        ? "领取观猹赛道 ¥58"
-                        : tdStatus.data.claim.reason === "already_redeemed"
-                          ? "已经领过了"
-                          : tdStatus.data.claim.reason === "no_key"
-                            ? "先绑定观猹 Key"
-                            : "暂不可领"}
-                  </button>
-                  <button
-                    className="btn alt"
-                    disabled={unbind.isPending}
-                    onClick={() => unbind.mutate()}
-                  >
-                    {unbind.isPending ? "解绑中…" : "解绑"}
-                  </button>
-                </div>
-                {tdClaim && <p className={styles.hint}>{tdClaim}</p>}
               </>
             )}
           </section>
