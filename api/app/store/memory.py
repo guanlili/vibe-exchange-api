@@ -252,7 +252,7 @@ class Store:
             "grant.invite.inviter",
             amount,
             inviter.balance,
-            memo=f"邀请好友注册奖励 {notes} 张（今日第 {used + 1} 次）",
+            memo=f"邀请好友注册奖励 {amount} 算力币（今日第 {used + 1} 次）",
         )
         return invite_domain.Outcome(attributed=True, inviteeNotes=notes, inviterNotes=notes)
 
@@ -900,7 +900,7 @@ class Store:
             "grant.share",
             event_config.note_value,
             record.balance,
-            memo=f"分享有效点击奖励（今日第 {used + 1} 张）",
+            memo=f"分享有效点击奖励 {event_config.note_value} 算力币（今日第 {used + 1} 次）",
         )
         return record.balance
 

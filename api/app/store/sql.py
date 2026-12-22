@@ -517,7 +517,7 @@ class SqlStore:
                     delta=amount,
                     balance_after=int(inviter.balance),
                     work_id=None,
-                    memo=f"邀请好友注册奖励 {notes} 张（今日第 {used + 1} 次）",
+                    memo=f"邀请好友注册奖励 {amount} 算力币（今日第 {used + 1} 次）",
                     created_at=stamp,
                 )
             )
@@ -2236,7 +2236,7 @@ class SqlStore:
                     delta=amount,
                     balance_after=row.balance,
                     work_id=None,
-                    memo=f"分享有效点击奖励（今日第 {used + 1} 张）",
+                    memo=f"分享有效点击奖励 {amount} 算力币（今日第 {used + 1} 次）",
                     created_at=stamp,
                 )
             )
