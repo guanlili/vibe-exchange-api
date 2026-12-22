@@ -163,6 +163,27 @@ ssh vibe-prod 'systemctl start linkgen-alert@linkgen-vibe-publish.service; \
   journalctl -u linkgen-alert@linkgen-vibe-publish.service -n 5 --no-pager'
 ```
 
+### 停摆巡检（流水线心率）
+
+失败会告警，但「timer 被停了、一直没跑」本身不产生失败事件，所以另有一条心跳：
+
+| 组成 | 位置 |
+| --- | --- |
+| 巡检脚本 | `/usr/local/lib/linkgen-vibe/heartbeat.sh`（阈值 `HEARTBEAT_MAX_GAP`，默认 1800 秒） |
+| 单元 | `linkgen-vibe-heartbeat.{service,timer}`，每小时一次（`OnBootSec=15min`） |
+| 覆盖 | `linkgen-vibe-publish.service`（活动站）+ `linkgen-publish.service`（主站静态） |
+| 推送 | `alert.sh --stale <unit> "原因|上次运行"`，与失败告警共用节流戳和标记 `alerted-<unit>` |
+
+- 判据：timer 未 active/enabled，或 `ExecMainExitTimestamp` 距现在超过 30 分钟 → 推「发布流水线停摆」，并说明站点仍在跑、只是新提交不会自动上线。
+- 恢复：巡检发现该单元又跑起来了，自动 `alert.sh --recover` 推「已恢复」并清标记。
+- 时间戳一律用 `systemctl show --timestamp=unix` 读：`date -d "... CST"` 会把 CST 当美国中部时间，算出负数间隔。
+
+```bash
+ssh vibe-prod 'HEARTBEAT_DRY=1 /usr/local/lib/linkgen-vibe/heartbeat.sh'   # 只打印不发
+ssh vibe-prod 'HEARTBEAT_MAX_GAP=0 HEARTBEAT_UNITS=linkgen-vibe-publish.service \
+  /usr/local/lib/linkgen-vibe/heartbeat.sh'                                # 故意触发一条
+```
+
 ## 回滚
 
 | 场景 | 做法 |
