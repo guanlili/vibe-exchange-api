@@ -24,10 +24,10 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: api/requirements.txt
+          cache-dependency-path: deploy/requirements.lock
       - run: python -m pip install --upgrade pip
       # 用生产同一份锁文件，避免 CI 与线上依赖漂移
-      - run: pip install -r deploy/requirements.lock
+      - run: pip install -r ../deploy/requirements.lock
       - run: pip install "ruff>=0.9"
       - run: ruff check app tests
       - run: python -m pytest -q
