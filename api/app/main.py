@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import __version__
 from app.cache import cache
 from app.config import event_config, phase_at
-from app.domain.clock import iso, now
+from app.domain.clock import now
 from app.domain.snapshot import snapshot_enabled, snapshot_loop
 from app.errors import ApiError
 from app.routers import all_routers

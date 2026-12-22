@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.domain.clock import now as _now
 from app.store import store
@@ -152,7 +152,7 @@ def evaluate(work_id: str, store, *, moment: datetime | None = None) -> tuple[bo
     since = (moment.timestamp() - window_seconds)
     # 统一成 UTC 的 "...Z"：库里 created_at 就是这种字符串，混时区写会按字符串比错
     since_iso = (
-        datetime.fromtimestamp(since, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+        datetime.fromtimestamp(since, tz=UTC).isoformat().replace("+00:00", "Z")
     )
     # 让数据库只吐窗口内的票：早先是把一件作品的全部历史拉回来在内存里筛，
     # 活动后期热门作品上千票时，每次投票都要扫一遍，越投越慢（O(n²)）。

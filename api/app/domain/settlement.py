@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from app.schemas import (
     CreatorAward,
@@ -38,14 +38,14 @@ class AwardSplit:
     investor: tuple[float, ...]
 
     @classmethod
-    def configured(cls) -> "AwardSplit":
+    def configured(cls) -> AwardSplit:
         from app.domain import awards
 
         creator, investor = awards.pool_shares()
         return cls(creator=tuple(creator), investor=tuple(investor))
 
     @classmethod
-    def legacy_default(cls) -> "AwardSplit":
+    def legacy_default(cls) -> AwardSplit:
         return cls(creator=CREATOR_WEIGHTS, investor=tuple(
             INVESTOR_POOL_SHARE * w for w in INVESTOR_WEIGHTS
         ))

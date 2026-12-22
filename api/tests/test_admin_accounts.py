@@ -200,7 +200,7 @@ def test_owner_can_reset_password_and_self_service_change(client) -> None:
 def test_password_hash_is_scrypt_not_plaintext(client) -> None:
     owner = _secret_token(client)
     created = _create(client, owner, OPS)
-    stored = client.app  # 只是保持依赖，真正校验走 store
+    _ = client.app  # 只是保持依赖，真正校验走 store
     from app.store import store
 
     raw = store.admin_password_hash(created["id"])

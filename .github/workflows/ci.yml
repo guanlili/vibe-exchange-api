@@ -26,7 +26,10 @@ jobs:
           cache: pip
           cache-dependency-path: api/requirements.txt
       - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements.txt
+      # 用生产同一份锁文件，避免 CI 与线上依赖漂移
+      - run: pip install -r deploy/requirements.lock
+      - run: pip install "ruff>=0.9"
+      - run: ruff check app tests
       - run: python -m pytest -q
 
   web:
@@ -45,3 +48,5 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      # tsc 过不代表 vite 构建过：CSS 语法、资源路径这类问题只有 build 会报
+      - run: npm run build

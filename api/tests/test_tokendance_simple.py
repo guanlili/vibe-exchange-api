@@ -14,7 +14,6 @@ import json
 import pytest
 
 from app.domain import tokendance as td
-from app.routers.tokendance import _aggregate
 from app.store import store
 from tests.conftest import API, auth
 from tests.test_tokendance_bind import KEY, USER, _bind, _submit

@@ -14,7 +14,8 @@
 from __future__ import annotations
 
 import secrets
-from typing import Callable, Protocol
+from collections.abc import Callable
+from typing import Protocol
 
 # 前缀词：能跟后面角色词自由拼，读起来都通
 PREFIXES = (

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -18,6 +17,7 @@ from app.deps import (
     scoped_idempotency_key,
 )
 from app.domain import autofuse
+from app.domain.clock import iso, now
 from app.domain.rules import (
     InvestContext,
     ReallocateContext,
@@ -25,7 +25,6 @@ from app.domain.rules import (
     assert_reallocate,
     assert_refund_keeps_diversification,
 )
-from app.domain.clock import iso, now
 from app.errors import forbidden, invalid, not_found
 from app.models import AuditRecord
 from app.schemas import (

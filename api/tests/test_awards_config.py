@@ -90,7 +90,6 @@ def test_export_uses_configured_pool_when_query_missing(client):
     """后台把总池定成 10 万，导出不带参数也应该有金额。"""
     from app.domain import awards
     from app.domain.settlement import AwardSplit, compute_settlement
-    from app.schemas import SettlementRanked
 
     awards.apply({"totalPool": 100000})
 
