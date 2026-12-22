@@ -220,7 +220,12 @@ def _work_token_ranking() -> WorkTokenRanking:
                 bucket.get("tokens", 0) or 0
             )
 
-    works_by_url = {work.appUrl.strip(): work for work in store.list_works() if work.appUrl}
+    # 标题也只用已上架作品：同一 app_url 若有停牌/驳回的旧投稿，不能顶掉在架那条的标题
+    works_by_url = {
+        work.appUrl.strip(): work
+        for work in store.list_works()
+        if work.appUrl and work.status == "listed"
+    }
     items: list[WorkTokenStat] = []
     for app_url, row in agg.items():
         by_account: dict[str, int] = row["by_account"]  # type: ignore[assignment]

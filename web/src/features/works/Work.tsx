@@ -169,7 +169,11 @@ export function WorkDialog({ workId }: { workId: string }) {
                 // 观猹赛道：先同步开窗口占位（iOS Safari 会拦异步 window.open），再异步拿本人明文 Key 拼进 hash 重定向；普通作品走原生链接
                 if (!w.tokendanceTrack) return;
                 e.preventDefault();
-                const win = window.open(w.demoUrl, "_blank", "noopener,noreferrer");
+                // 不能带 noopener/noreferrer："noopener" 会让 window.open 返回 null，
+                // 下面就没法用 win.location.replace 补 Key（只会在新标签页里打开没 Key 的原地址）。
+                // 改成手动断开 opener，效果等价且仍能拿到窗口句柄。
+                const win = window.open(w.demoUrl, "_blank");
+                if (win) win.opener = null;
                 void api
                   .tokendanceStatus()
                   .then((status) => {
