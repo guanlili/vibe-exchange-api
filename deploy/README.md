@@ -60,6 +60,19 @@ git ls-remote main → 取 sha
 
 微信 / 飞书抓过卡片后会缓存一段时间，**换图请换文件名**（`og-cover-v2.jpg` 并同步改 meta），不要原地覆盖。改完用 `curl -s https://linkgen.cc/vibe/ | grep og:` 确认线上 HTML 已带新标签。
 
+⚠️ `/vibe/` 是 SPA fallback（`try_files /vibe/index.html`），**根级静态文件必须在 nginx 里单独加精确 location**，否则会被 index.html 吃掉、`og:image` 抓成 `text/html`。现成例子：
+
+```nginx
+location = /vibe/og-cover.jpg {
+    root /opt/linkgen-vibe/current/public;
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=86400" always;
+    add_header X-Content-Type-Options nosniff always;
+}
+```
+
+自检：`curl -sI https://linkgen.cc/vibe/og-cover.jpg | grep -i content-type` 必须是 `image/jpeg`。
+
 ## 生产路径
 
 | 路径 | 作用 |
