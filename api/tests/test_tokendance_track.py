@@ -25,7 +25,7 @@ def _submit(client, account: str, **extra):
     return client.post(f"{API}/works", headers=auth(account), json=body)
 
 
-def test_track_requires_app_url_and_model(client) -> None:
+def test_track_requires_app_url_but_model_is_optional(client) -> None:
     missing = _submit(client, "u-td-1", tokendanceTrack=True)
     assert missing.status_code == 400
     assert missing.json()["error"]["code"] == "APP_URL_MISSING"
@@ -33,8 +33,20 @@ def test_track_requires_app_url_and_model(client) -> None:
     no_model = _submit(
         client, "u-td-1", tokendanceTrack=True, appUrl="https://demo.example.com/app"
     )
-    assert no_model.status_code == 400
-    assert no_model.json()["error"]["code"] == "MODEL_MISSING"
+    assert no_model.status_code == 200, no_model.text
+    work_id = no_model.json()["data"]["workId"]
+    work = client.get(f"{API}/works/{work_id}", headers=auth("u-td-1")).json()["data"]
+    assert work["tokendanceTrack"] is True
+    assert work["modelSlug"] is None
+
+
+def test_track_still_validates_provided_model(client) -> None:
+    response = _submit(
+        client, "u-td-model", tokendanceTrack=True,
+        appUrl="https://demo.example.com/app", modelSlug="x" * 65,
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "MODEL_INVALID"
 
 
 def test_track_rejects_hash_and_credentials(client) -> None:

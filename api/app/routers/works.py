@@ -76,7 +76,7 @@ def _tokendance(
     category: str,
     own_work_id: str | None = None,
 ) -> tuple[bool, str | None, str | None]:
-    """校验观猹赛道的三件套，返回可直接落库的 (参评, appUrl, 模型)。
+    """校验观猹赛道归因地址与可选模型，未登记模型时保留空值。
 
     不参评就清空两个字段——宁可少存，也别留下「没参评却有归因地址」的脏数据。
     """
@@ -93,7 +93,7 @@ def _tokendance(
             "这个 App URL 已经被另一件作品登记，同一地址不能重复参赛（消耗会算到一起）",
             "APP_URL_TAKEN",
         )
-    return True, url, str(model_slug or "").strip()
+    return True, url, (model_slug or "").strip() or None
 
 
 ViewerDep = Annotated[tuple[AccountRecord | None, bool], Depends(optional_identity)]

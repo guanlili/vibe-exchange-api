@@ -6,7 +6,7 @@ import { signIn, useAuth } from "../../components/auth";
 import { useNavigation } from "../../components/navigation";
 import { useMarket } from "../market/Market";
 import { Cover } from "./Work";
-import { buildTokenDancePrompt, validAppUrl } from "./tokendance-prompt";
+import { appUrlFromDemo, buildTokenDancePrompt } from "./tokendance-prompt";
 import styles from "./SubmitPanel.module.css";
 
 type Upload = { url: string; name: string } | null;
@@ -17,8 +17,6 @@ type Draft = {
     category: string;
     tokenPay: boolean;
     tokendanceTrack: boolean;
-    appUrl: string;
-    modelSlug: string;
   };
   cover: Upload;
   video: Upload;
@@ -111,12 +109,12 @@ function PromptCopy({ prompt }: { prompt: string }) {
       </button>
       <p role="status">
         {!prompt
-          ? "请先填写有效的作品 App URL 和模型 ID。"
+          ? "请先在第 4 步填写不含密钥的 HTTPS 演示链接。"
           : status === "manual"
             ? "浏览器未允许自动复制，请选中下方提示词手动复制。"
             : status === "copied"
               ? "已复制，粘贴给项目里的 AI 编程助手即可。"
-              : "提示词会带上作品地址和模型 ID，无需提供 API Key。"}
+              : "复制后粘贴给项目里的 AI 编程助手即可。"}
       </p>
       {status === "manual" && (
         <textarea
@@ -168,8 +166,6 @@ export function SubmitPanel() {
       category: "",
       tokenPay: false,
       tokendanceTrack: false,
-      appUrl: "",
-      modelSlug: "",
     },
   );
   const [cover, setCover] = useState<Upload>(draft?.cover ?? null);
@@ -216,10 +212,8 @@ export function SubmitPanel() {
   // 观猹赛道：视频类没有可调用的 AI 交互，后端也会拒；前端直接不给选
   const canTrack = fields.category !== "视频";
   const track = canTrack && fields.tokendanceTrack;
-  const appUrl = fields.appUrl.trim();
-  const modelSlug = fields.modelSlug.trim();
-  const appUrlReady = validAppUrl(appUrl);
-  const trackReady = !track || (appUrlReady && modelSlug.length > 0);
+  const appUrl = appUrlFromDemo(demoLink);
+  const trackReady = !track || !!appUrl;
   const valid =
     fields.title.trim().length >= 2 &&
     pitchLength >= 8 &&
@@ -242,7 +236,6 @@ export function SubmitPanel() {
     videoUrl: video?.url ?? null,
     tokenPay,
     tokendanceTrack: track,
-    modelSlug: track ? modelSlug : null,
     avatarUrl: null,
   };
 
@@ -296,7 +289,6 @@ export function SubmitPanel() {
         tokenPay,
         tokendanceTrack: track,
         appUrl: track ? appUrl : null,
-        modelSlug: track ? modelSlug : null,
       }),
   });
 
@@ -522,7 +514,7 @@ export function SubmitPanel() {
               {track
                 ? trackReady
                   ? "✓ 参评信息就绪"
-                  : "还差地址或模型"
+                  : "请检查演示链接"
                 : "不参评"}
             </i>
           </span>
@@ -542,44 +534,10 @@ export function SubmitPanel() {
             </p>
           )}
           {track && (
-            <>
-              <label>
-                作品 App URL
-                <input
-                  type="url"
-                  required
-                  value={fields.appUrl}
-                  onChange={(e) => set({ appUrl: e.target.value })}
-                  placeholder="https://example.com/game"
-                />
-              </label>
-              {appUrl && !appUrlReady ? (
-                <p role="alert">
-                  请填写完整的 HTTP 或 HTTPS 地址，限 300 个字符，不含
-                  #、账号密码或密钥。
-                </p>
-              ) : (
-                <p>
-                  观猹按这个地址统计用量。登记后不可修改，请确认路径和末尾斜杠。
-                </p>
-              )}
-              <label>
-                固定模型 ID
-                <input
-                  required
-                  maxLength={64}
-                  value={fields.modelSlug}
-                  onChange={(e) => set({ modelSlug: e.target.value })}
-                  placeholder="例如 deepseek-v3.2"
-                />
-              </label>
-              <PromptCopy
-                key={JSON.stringify([appUrl, modelSlug])}
-                prompt={
-                  trackReady ? buildTokenDancePrompt(appUrl, modelSlug) : ""
-                }
-              />
-            </>
+            <PromptCopy
+              key={appUrl}
+              prompt={appUrl ? buildTokenDancePrompt(appUrl) : ""}
+            />
           )}
           {canTrack && (
             <label className={styles.checkRow}>

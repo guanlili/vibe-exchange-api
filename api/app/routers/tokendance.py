@@ -765,7 +765,7 @@ def check_work(
                 key="track",
                 label="已报名观猹赛道",
                 ok=False,
-                detail="这件作品还没勾选观猹赛道；改稿时补上 App URL 与模型即可",
+                detail="这件作品还没有报名观猹赛道",
             )
         )
         return Envelope(data=TokendanceCheckOut(workId=workId, ok=False, items=items))
@@ -800,16 +800,21 @@ def check_work(
         )
     )
 
-    # 3) 模型：目录校验 + 用作者自己的 Key 试调（未绑定就跳过，不阻断）
-    record = store.tokendance_key(work.authorId)
+    # 3) 只有已登记模型且绑定 Key 的作品才做目录校验和试调。
+    slug = (work.modelSlug or "").strip()
+    record = store.tokendance_key(work.authorId) if slug else None
     if record is None or record.status != "active":
         items.append(
             TokendanceCheckItem(
                 key="model",
-                label="模型可用",
-                ok=True,
+                label="模型可用" if slug else "模型试调已跳过",
+                ok=bool(slug),
                 blocking=False,
-                detail="还没绑定观猹 Key，绑定后可以再点一次，我们会用你的 Key 试调一次确认权限",
+                detail=(
+                    "还没绑定观猹 Key，绑定后可以再点一次，我们会用你的 Key 试调一次确认权限"
+                    if slug
+                    else "作品未登记模型，请在作品内实际试玩并核对用量"
+                ),
             )
         )
         return Envelope(
@@ -820,7 +825,6 @@ def check_work(
             )
         )
 
-    slug = str(work.modelSlug or "").strip()
     try:
         key = secretbox.decrypt(record.keyEnc)
     except ValueError:

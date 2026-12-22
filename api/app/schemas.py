@@ -95,7 +95,7 @@ class SubmitWorkRequest(BaseModel):
     demoUrl: str = ""
     videoUrl: str | None = None
     tokenPay: bool = False
-    # 观猹专项奖（可选）：参评必填 appUrl + 模型，appUrl 登记后不可改
+    # 观猹专项奖（可选）：参评必填 appUrl，模型可选，appUrl 登记后不可改
     tokendanceTrack: bool = False
     appUrl: str | None = None
     modelSlug: str | None = None
