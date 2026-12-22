@@ -125,6 +125,30 @@ ssh vibe-prod 'ls -lht /var/backups/linkgen-vibe | head -5'
 ssh vibe-prod 'pg_restore -l /var/backups/linkgen-vibe/<最新>.dump | head -3'
 ```
 
+## 生产告警（飞书）
+
+发布、备份失败直接推飞书群，不用人盯 journal。
+
+| 组成 | 位置 |
+| --- | --- |
+| webhook | `/etc/linkgen-vibe/alert`（root 600，键 `VIBE_ALERT_WEBHOOK`） |
+| 发送脚本 | `/usr/local/lib/linkgen-vibe/alert.sh` |
+| 触发 | `linkgen-alert@.service` 模板；`linkgen-vibe-publish.service`、`linkgen-vibe-backup.service` 的 drop-in 里 `OnFailure=linkgen-alert@%N.service` |
+
+行为：
+
+- 失败推一条，含单元名、线上版本、失败时间、journal 末三行（已滤掉 `Upstream main` / `Building` 这类常规噪音）
+- **同类 30 分钟只推一条**（节流戳在 `/var/lib/linkgen-vibe/deploy/alert-<unit>.last`），避免 timer 每分钟失败就刷屏
+- 该单元下一次成功跑完，`ExecStartPost` 发一条「已恢复」并清标记
+- 投递以返回体 `code=0` 为准并重试 3 次——HTTP 200 不等于送达；journal 里出现 `alert delivered:` 才算真送到
+
+自检（会往群里发一条，属正常验证）：
+
+```bash
+ssh vibe-prod 'systemctl start linkgen-alert@linkgen-vibe-publish.service; \
+  journalctl -u linkgen-alert@linkgen-vibe-publish.service -n 5 --no-pager'
+```
+
 ## 回滚
 
 | 场景 | 做法 |
@@ -135,7 +159,6 @@ ssh vibe-prod 'pg_restore -l /var/backups/linkgen-vibe/<最新>.dump | head -3'
 
 ## 已知短板（待补）
 
-- **发布失败没有告警**：失败只写 journal，需要接飞书 webhook（`runtime` 里目前没有任何 ALERT/WEBHOOK 配置）。
 - **备份只有本机一份**：整机故障时数据与备份同归于尽，需要异地副本。
 - **单机单点**：没有 CDN 与热备，nginx / PG / API / Redis 全在这一台。
 - **Redis 未设 `maxmemory`**：目前只有过期 key，上线有真实流量后要补上限。
