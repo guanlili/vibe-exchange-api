@@ -17,7 +17,13 @@
   padding: 24px 5%;
   border-block: 1px solid #e3b25c;
   background:
-    linear-gradient(90deg, #06281e 0%, #05241de8 20%, transparent 46% 57%, #06261de6 88%),
+    linear-gradient(
+      90deg,
+      #06281e 0%,
+      #05241de8 20%,
+      transparent 46% 57%,
+      #06261de6 88%
+    ),
     url(../../../art/hall.webp) center 46% / cover;
   box-shadow:
     inset 0 0 0 4px #041e165c,
@@ -301,3 +307,40 @@
   color: inherit;
 }
 
+/* 持仓行的改投入口：金额右侧一枚小金框按钮 */
+.holdingActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reallocateBtn {
+  color: var(--gold);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.reallocateBtn:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+/* 改投弹窗里的表单字段（金额/去向/目标作品） */
+.reField {
+  display: block;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.reField select,
+.reField input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  background: #001b15;
+  color: var(--ivory);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 16px;
+  color-scheme: dark;
+}
