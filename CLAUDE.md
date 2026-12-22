@@ -21,5 +21,6 @@
 - 合并前必须全绿：`cd api && pytest`、`cd web && npm run check && npm run build`
 - 动了 API schema 必须重生成契约（`api/scripts/export_openapi.py` → `cd web && npm run contract`），契约随 PR 一起进
 - 合并用 squash，合并后删源分支；`main` 任何时候都保持"可以直接部署"的状态
-- 部署仍是手动手续（rsync → `compose build` → `run --rm prestart` → `up -d`），合并后单独执行，不和 PR 混在一起
+- 部署已自动化：合并进 `main` 后，香港生产机 `8.210.107.86` 的 timer 会在一分钟内构建、切版本并做健康检查，失败自动回滚（详见 `deploy/README.md`）。**不要再 rsync + `compose build` 手工推**，那套只用于本地或临时演练
+- 改到被 `runtime.patch` 覆盖的文件（`api/app/routers/auth.py`、`api/app/store/sql.py`、`web/src/features/works/Work.tsx`、`AuthPanel.tsx`、`Hero.tsx`、`api/client.ts`、`SubmitPanel.tsx` 等）时，先在本地确认补丁仍能应用；对不上会导致发布被守门逻辑拦下、线上静默停在旧版本
 
