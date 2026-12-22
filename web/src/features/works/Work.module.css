@@ -65,6 +65,18 @@
   color: var(--gold);
   font-family: var(--num);
 }
+/* 二级确认层：叠在表单面板上方的窄卡片（经典 stacked confirm），
+   遮罩由原生 <dialog>.showModal 顶层堆栈自带，底下表单保持可见 */
+.confirmLayer {
+  width: min(420px, 92vw);
+}
+.confirmLayer h2 {
+  font-size: 22px;
+  margin-right: 32px;
+}
+.confirmLayer h3 {
+  margin: 10px 0 4px;
+}
 .track b {
   display: block;
   margin-bottom: 6px;

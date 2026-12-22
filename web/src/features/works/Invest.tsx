@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
@@ -94,10 +94,7 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
   }
 
   return (
-    <Dialog
-      sheet
-      title={result ? "注资成功" : confirm ? "核对注资" : "我要注资"}
-    >
+    <Dialog sheet title={result ? "注资成功" : "我要注资"}>
       <p>
         {work.number}　·　{work.title}
       </p>
@@ -118,48 +115,6 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
           <div className="actions">
             <button className="btn alt" onClick={back}>
               返回作品
-            </button>
-          </div>
-        </>
-      ) : confirm ? (
-        <>
-          <h3>{amount} 算力币</h3>
-          <p>“{comment}”</p>
-          {invest.isError && (
-            <>
-              <p role="alert">提交未成功：{invest.error.message}</p>
-              {!signedIn && (
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn alt"
-                    disabled={authBusy}
-                    onClick={() => void oneClick()}
-                  >
-                    {authBusy
-                      ? "进入中…"
-                      : demoMode
-                        ? "进入演示身份"
-                        : "登录主站"}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-          <div className="actions">
-            <button
-              className="btn alt"
-              disabled={invest.isPending}
-              onClick={() => setConfirm(false)}
-            >
-              修改
-            </button>
-            <button
-              className="btn"
-              disabled={invest.isPending}
-              onClick={submit}
-            >
-              {invest.isPending ? "注资中…" : "确认注资"}
             </button>
           </div>
         </>
@@ -241,6 +196,112 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
           </div>
         </form>
       )}
+      {confirm && !result && (
+        <ConfirmLayer
+          work={work}
+          amount={amount}
+          comment={comment}
+          pending={invest.isPending}
+          error={invest.isError ? invest.error.message : ""}
+          showAuth={!signedIn}
+          authBusy={authBusy}
+          onAuth={() => void oneClick()}
+          onClose={() => setConfirm(false)}
+          onConfirm={submit}
+        />
+      )}
     </Dialog>
+  );
+}
+
+/** 二级确认层：叠在表单面板上方的独立 <dialog>（经典 stacked confirm）。
+ * 取消（修改 / × / Esc / 点遮罩）只关这一层，底下表单连同已填内容原样保留；
+ * 确认注资成功后才两层一起收（setResult 切到成功视图）。 */
+function ConfirmLayer({
+  work,
+  amount,
+  comment,
+  pending,
+  error,
+  showAuth,
+  authBusy,
+  onAuth,
+  onClose,
+  onConfirm,
+}: {
+  work: Work;
+  amount: string;
+  comment: string;
+  pending: boolean;
+  error: string;
+  showAuth: boolean;
+  authBusy: boolean;
+  onAuth: () => void;
+  onClose: () => void;
+  onConfirm: (e: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    // showModal 把这层放进浏览器顶层堆栈，自动盖在表单面板上方并自带遮罩
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className={"panel " + styles.confirmLayer}
+      aria-label="核对注资"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+    >
+      <button className="close" aria-label="关闭" onClick={onClose}>
+        ×
+      </button>
+      <h2>核对注资</h2>
+      <p>
+        {work.number}　·　{work.title}
+      </p>
+      <h3 className="generated">{amount} 算力币</h3>
+      <p>“{comment}”</p>
+      {error && (
+        <>
+          <p role="alert">提交未成功：{error}</p>
+          {showAuth && (
+            <div className="actions">
+              <button
+                type="button"
+                className="btn alt"
+                disabled={authBusy}
+                onClick={onAuth}
+              >
+                {authBusy ? "进入中…" : "进入演示身份"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      <div className="actions">
+        <button
+          type="button"
+          className="btn alt"
+          disabled={pending}
+          onClick={onClose}
+        >
+          修改
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={pending}
+          onClick={onConfirm}
+        >
+          {pending ? "注资中…" : "确认注资"}
+        </button>
+      </div>
+    </dialog>
   );
 }
