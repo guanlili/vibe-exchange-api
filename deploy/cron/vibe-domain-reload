@@ -1,5 +1,0 @@
-# vibe.linkgen.cc 证书续期后重载 nginx（标记文件驱动，无标记则秒退）
-# 落地：cp deploy/cron/vibe-domain-reload /etc/cron.d/vibe-domain-reload
-SHELL=/bin/bash
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-*/30 * * * * root /opt/vibe-domain-tls/reload.sh
