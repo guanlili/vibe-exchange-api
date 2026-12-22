@@ -68,6 +68,26 @@ def test_unbound_author_gets_soft_model_item(client, monkeypatch) -> None:
     assert "绑定" in by_key["model"]["detail"]
 
 
+def test_no_registered_model_skips_probe_even_when_bound(client, monkeypatch) -> None:
+    monkeypatch.setattr(linkcheck, "check", lambda url: {"ok": True, "status": 200})
+    _bind(client, monkeypatch)
+    work_id = _works(client, "u-chk-1", modelSlug=None).json()["data"]["workId"]
+
+    def unexpected_call(*args, **kwargs):
+        raise AssertionError("未登记模型时不应调用网关")
+
+    monkeypatch.setattr(td, "model_ids", unexpected_call)
+    monkeypatch.setattr(td, "probe_model", unexpected_call)
+    data = _check(client, work_id).json()["data"]
+    items = {item["key"]: item for item in data["items"]}
+    assert data["ok"] is True
+    assert items["reachable"]["ok"] is True
+    assert items["model"]["blocking"] is False
+    assert items["model"]["ok"] is False
+    assert "跳过" in items["model"]["label"]
+    assert "model_allowed" not in items
+
+
 def test_bad_domain_is_hint_not_blocker(client, monkeypatch) -> None:
     monkeypatch.setattr(linkcheck, "check", lambda url, timeout=5.0: {"ok": True, "status": 200})
     work_id = _works(

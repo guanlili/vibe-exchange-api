@@ -208,3 +208,15 @@
   accent-color: var(--gold);
   cursor: pointer;
 }
+
+.promptCopy {
+  margin-top: 14px;
+}
+.promptCopy button {
+  width: 100%;
+}
+.promptCopy p {
+  margin: 10px 0 0;
+  color: var(--dim);
+  font-size: 14px;
+}

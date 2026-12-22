@@ -92,8 +92,6 @@ def assert_app_url(url: str | None) -> None:
 def assert_model_slug(model: str | None) -> None:
     """作品指定的模型名：玩家看到的就是这个，不能空着让人猜。"""
     raw = str(model or "").strip()
-    if not raw:
-        raise invalid("参评「2026 Token 老吃家」需要填写作品指定的模型", "MODEL_MISSING")
     if len(raw) > 64:
         raise invalid("模型名太长（≤64 字符）", "MODEL_INVALID")
 
