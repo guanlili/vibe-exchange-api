@@ -242,9 +242,11 @@ VIBE_CLOCK=2026-12-29T13:00:00+08:00 scripts/drill.sh   # 锁仓期：榜单隐�
 | 生产页面 | `https://linkgen.cc/vibe/` |
 | 生产接口 | 同域 `/api/v1/events/{eventId}`，nginx 反代到 4317 |
 
-## 部署（单 compose，测试环境已落地）
+## 部署
 
-`docker compose up -d --build` 起五个容器：
+**生产跑在阿里云香港 `8.210.107.86`，原生 venv + systemd，合并到 `main` 后由 timer 自动发布**（构建 → 切 `current` 软链 → 健康检查 → 失败自动回滚）。完整流程、`runtime.patch` 的维护方式、回滚口径见 `deploy/README.md`。
+
+下面的 docker compose 只在本地开发或临时演练时用，**不再是线上方式**：`docker compose up -d --build` 起五个容器：
 
 | 服务 | 说明 |
 | --- | --- |
@@ -256,8 +258,7 @@ VIBE_CLOCK=2026-12-29T13:00:00+08:00 scripts/drill.sh   # 锁仓期：榜单隐�
 
 同源部署的好处：前端不需要 CORS、没有 Cookie 作用域问题，`/media` 上传文件也能直接访问。
 
-测试环境：火山 BELP 机 `115.190.122.24`，`/srv/vibe-exchange`，域名 `vibe.chali-ai.com`。
-首次部署、证书追加、更新与备份的完整步骤见 `deploy/README.md`。
+历史上曾在火山 BELP 机 `115.190.122.24` 以 compose 跑测试环境（`/srv/vibe-exchange`，域名 `vibe.chali-ai.com`），2026-12-22 退役，容器与镜像已清理、数据卷保留。首次部署、证书、更新与备份的完整步骤见 `deploy/README.md`。
 
 > **加表的更新必须重建 `prestart` 镜像再跑一次**：`prestart` 是独立服务、独立镜像，
 > 只 `build api` 不会带过去，`create_all` 也就不会建新表（会表现为运行时报 `relation ... does not exist`）。
