@@ -234,6 +234,41 @@ ssh vibe-prod 'PROBE_DRY=1 PROBE_TRIES=1 PROBE_VIBE_URL=https://linkgen.cc/nope 
 
 改动 SSH / ufw 后从另一台机器新开一次连接确认能进，再关旧会话。
 
+## HTTP 层防护（2026-12-22 P0）
+
+安全体检发现的三个 P0 缺口，都落在 nginx 上，配置在机器里、仓库只记口径：
+
+| 项 | 现状 |
+| --- | --- |
+| HSTS | `add_header Strict-Transport-Security "max-age=31536000" always;` —— 一年，**不带** `includeSubDomains` / `preload`（以后加子域不至于被锁死） |
+| 版本隐藏 | `nginx.conf` 改 `server_tokens off`（原为 `build`，响应头会漏 `nginx/1.28.3 (Ubuntu)`） |
+| 限流 zone | `http` 区新增：`lgv_api` 10r/s、`lgv_static` 50r/s、`lgv_conn` 连接数；`limit_req_status 429`、`limit_conn_status 429` |
+
+落点与阈值：
+
+| location | 速率闸 | 连接闸 |
+| --- | --- | --- |
+| `^~ /api/v1/events/` | `lgv_api`，`burst=60 nodelay` | 40 |
+| `^~ /vibe/assets/` | `lgv_static`，`burst=200 nodelay` | 60 |
+| `^~ /vibe/`（SPA 首页） | `lgv_static`，`burst=40 nodelay` | 30 |
+| `^~ /media/` | `lgv_static`，`burst=100 nodelay` | 40 |
+| 主站 `location /` | `lgv_static`，`burst=100 nodelay` | 60 |
+| `= /vibe/og-cover.jpg` | `lgv_static`，`burst=60 nodelay` | — |
+| TokenDance 回调页 | 不限流（外部跳转落点，只加 HSTS） | — |
+
+两点必须记住：
+
+1. **`add_header` 是整块覆盖，不做合并**。任何写了自有 `add_header` 的 `location` 都会丢掉 server 级的 HSTS，所以贴了安全头的 location 必须自己再写一行 HSTS（现有 7 处都已写）。以后新增带 `add_header` 的 location，别忘了这行。
+2. **nginx 是粗闸，应用层才是细闸**。`lgv_api` 10r/s ≈ 600/分钟，正好等于应用层 `ip_total` 600/60s；「哪个动作、哪个账号」仍由 `api/app/security/ratelimit.py` 管，后台「限流额度」改的是应用层，不是这一层。
+
+实测（2026-12-22，改完 `nginx -t` + `reload` 后）：
+
+- 单 IP 连打 300 次 `market` → 152 次 200、148 次 429，压制后 1 秒内恢复
+- 正常节奏（3 rps）× 10 次全 200；连点 20 次静态、10 并发拉 30 个资源也全 200
+- 8 处响应头复核：活动站 / 分享封面 / API / 主站首页都带 HSTS，`server:` 只剩 `nginx`
+
+调整与回滚：改 `rate=` / `burst=` 后 `nginx -t && systemctl reload nginx`；回滚用同目录同名的 `*.bak.<时间戳>-p0` 覆盖回去再 reload。
+
 ## 回滚
 
 | 场景 | 做法 |
