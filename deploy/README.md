@@ -58,7 +58,48 @@ curl -sI http://115.190.122.24/vibe/ | head -3
 - **必须带 `-f compose.yml`**：同目录有 `compose.override.yml`（本地开发用，frontend 端口改成 5173、backend 加 `--reload`），漏了 `-f compose.yml` 会把 80/443 卸掉，整台机器的站点一起挂。
 - 2026-12-17 踩过一次：原来只 `docker cp` 配置文件，esa frontend 被重建后 IP 入口消失，`/vibe/` 掉到 esa 的 301→https。已改成 compose bind mount（`./nginx-extra/vibe-ip.conf:/etc/nginx/conf.d/zz-vibe-ip.conf:ro`），重建不再丢。
 - 以后 DNS 就绪，直接把 `vibe.conf` 换成域名版，IP 那块可以留着当兜底排障入口。
-- 以后 DNS 就绪，直接把 `vibe.conf` 换成域名版，IP 那块可以留着当兜底排障入口。
+
+## 正式域名 vibe.linkgen.cc（2026-12-22 已上线）
+
+线上入口：**https://vibe.linkgen.cc/vibe/**（`/` 302 到 `/vibe/`，http 全量 301 到 https）。
+和裸 IP 入口并存：`zz-vibe-ip.conf` 认裸 IP Host，`zz-vibe-domain.conf` 认域名，互不影响；
+两者都反代 `host.docker.internal:8099`（web 容器，内部再转 `/api/` → api:8000）。
+
+1. **DNS**：`vibe.linkgen.cc` A → `115.190.122.24`（linkgen.cc 侧解析，不经 chali-ai.com）。
+
+2. **证书**：不复用 `ssl/chali-sub/`（那是 chali-ai.com 的共用多域名证书，跨注册域塞进去风险大），
+   单独用 esa-acme 容器的 acme.sh 签一张：
+
+```bash
+ssh volc-belp
+mkdir -p /srv/english-speaking-assessment/ssl/vibe-linkgen
+# 先有只监听 80 的 vhost（含 /.well-known/acme-challenge → /var/www/acme），否则 HTTP-01 验不过
+docker exec esa-acme-1 /acmebin/acme.sh --issue -d vibe.linkgen.cc -w /acme-webroot --server letsencrypt
+# 注意：--keylength ec-256 会被 acme.sh 拒（要求 ec-384），用默认参数即可
+docker exec esa-acme-1 /acmebin/acme.sh --install-cert -d vibe.linkgen.cc --ecc \
+  --key-file /ssl/vibe-linkgen/privkey.pem \
+  --fullchain-file /ssl/vibe-linkgen/fullchain.pem \
+  --reloadcmd "touch /ssl/vibe-linkgen/.reload-pending"
+```
+
+3. **挂 vhost + 续期重载**：
+
+```bash
+cp /srv/vibe-exchange/deploy/nginx-extra/vibe-domain.conf /srv/english-speaking-assessment/nginx-extra/
+docker cp /srv/english-speaking-assessment/nginx-extra/vibe-domain.conf esa-frontend-1:/etc/nginx/conf.d/zz-vibe-domain.conf
+docker exec esa-frontend-1 nginx -t && docker exec esa-frontend-1 nginx -s reload
+
+# acme 容器里没有 docker CLI，续期只写标记文件，由宿主机 cron 消费
+cp /srv/vibe-exchange/deploy/nginx-extra/vibe-domain-reload.sh /opt/vibe-domain-tls/reload.sh && chmod +x /opt/vibe-domain-tls/reload.sh
+cp /srv/vibe-exchange/deploy/cron/vibe-domain-reload /etc/cron.d/vibe-domain-reload
+```
+
+4. **应用侧域名**：`.env` 里 `VIBE_WEB_BASE=https://vibe.linkgen.cc/vibe`（邀请链接、海报二维码、分享文案都取这个值），
+   改完 `docker compose -f compose.yml up -d --no-deps api`。
+
+5. 验证：`curl -sI https://vibe.linkgen.cc/vibe/`（应 200，证书 CN=vibe.linkgen.cc），
+   `curl -s https://vibe.linkgen.cc/api/v1/events/vibe-2026/market`（应 200 JSON），
+   再看一眼 `https://belp.chali-ai.com/` 仍 200（共用 nginx 别改坏）。
 
 ## 域名接入（需要改共用 nginx，选窗口操作）
 
