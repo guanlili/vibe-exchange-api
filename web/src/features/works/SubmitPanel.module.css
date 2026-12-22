@@ -220,3 +220,10 @@
   color: var(--dim);
   font-size: 14px;
 }
+/* 复制成功后的高亮反馈：按钮整块点亮成金底深字，一眼看到「已复制」 */
+.promptCopied {
+  background: var(--gold) !important;
+  color: #04241d !important;
+  border-color: var(--gold) !important;
+  filter: none !important;
+}

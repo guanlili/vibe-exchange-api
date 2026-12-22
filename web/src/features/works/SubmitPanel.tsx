@@ -82,10 +82,18 @@ async function prepareCover(
   return { data: await readAsBase64(shrunk), type: mime };
 }
 
-function PromptCopy({ prompt }: { prompt: string }) {
+function PromptCopy({
+  prompt,
+  locked,
+}: {
+  prompt: string;
+  /** 未进入活动时锁定复制：提示词的改造闭环以「有账号」为前提（#114 走查口径） */
+  locked: boolean;
+}) {
   const [status, setStatus] = useState<
     "idle" | "copying" | "copied" | "manual"
   >("idle");
+  const blocked = locked || !prompt || status === "copying";
 
   async function copy() {
     setStatus("copying");
@@ -100,21 +108,25 @@ function PromptCopy({ prompt }: { prompt: string }) {
   return (
     <div className={styles.promptCopy}>
       <button
-        className="btn alt"
+        className={
+          "btn alt" + (status === "copied" ? " " + styles.promptCopied : "")
+        }
         type="button"
-        disabled={!prompt || status === "copying"}
+        disabled={blocked}
         onClick={copy}
       >
         复制接入提示词
       </button>
       <p role="status">
-        {!prompt
-          ? "请先在第 4 步填写不含密钥的 HTTPS 演示链接。"
-          : status === "manual"
-            ? "浏览器未允许自动复制，请选中下方提示词手动复制。"
-            : status === "copied"
-              ? "已复制，粘贴给项目里的 AI 编程助手即可。"
-              : "复制后粘贴给项目里的 AI 编程助手即可。"}
+        {locked
+          ? "先在上方「进入演示身份」登录，再复制提示词去改造作品。"
+          : !prompt
+            ? "请先在第 4 步填写不含密钥的 HTTPS 演示链接。"
+            : status === "manual"
+              ? "浏览器未允许自动复制，请选中下方提示词手动复制。"
+              : status === "copied"
+                ? "已复制 ✓ 粘贴给项目里的 AI 编程助手，按提示词接入后回来勾选自检。"
+                : "复制后粘贴给项目里的 AI 编程助手即可。"}
       </p>
       {status === "manual" && (
         <textarea
@@ -537,6 +549,7 @@ export function SubmitPanel() {
             <PromptCopy
               key={appUrl}
               prompt={appUrl ? buildTokenDancePrompt(appUrl) : ""}
+              locked={!signedIn}
             />
           )}
           {canTrack && (
