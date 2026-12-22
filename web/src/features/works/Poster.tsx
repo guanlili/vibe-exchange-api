@@ -111,12 +111,6 @@ export function PosterPanel({ work, back }: { work: Work; back: () => void }) {
         )}
         {note && <p className={styles.note}>{note}</p>}
         {url && <img className={styles.poster} src={url} alt={`${work.title} 分享海报`} />}
-        {url && (
-          <p className={styles.note}>
-            微信不允许网页直接发朋友圈：先保存图片，再打开微信「发现 → 朋友圈 → 从相册选择」发布，
-            顺手贴上复制好的文案。微信内打开时，也可以点右上角「···」分享给朋友或群。
-          </p>
-        )}
       </div>
     </Dialog>
   );
