@@ -264,7 +264,7 @@ def reallocate(
 
     from_work_id = payload.fromWorkId.strip()
     to_work_id = payload.toWorkId.strip() if payload.toWorkId else None
-    amount = _as_int(payload.amount, f"改投金额必须是 {event_config.note_value} 的整数倍")
+    amount = _as_int(payload.amount, "改投金额必须是正整数")
     from_amount = store.holding(account.accountId, from_work_id)
     to_work = store.get_work(to_work_id) if to_work_id else None
 

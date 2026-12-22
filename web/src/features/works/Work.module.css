@@ -55,6 +55,16 @@
   background: linear-gradient(120deg, #3c2f0f66, #042b20);
   font-size: 14px;
 }
+/* 注资弹窗的余额行：跟在金额输入下方，超余额时拼一句提醒 */
+.balanceLine {
+  margin: -4px 0 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+.balanceLine b {
+  color: var(--gold);
+  font-family: var(--num);
+}
 .track b {
   display: block;
   margin-bottom: 6px;

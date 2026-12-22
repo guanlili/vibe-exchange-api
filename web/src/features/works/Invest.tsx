@@ -32,6 +32,13 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
     retry: false,
     enabled: signedIn,
   });
+  // 余额：金额校验提示要用（后端也有硬校验，这里只是提前说人话）
+  const wallet = useQuery({
+    queryKey: ["wallet"],
+    queryFn: api.wallet,
+    retry: false,
+    enabled: signedIn,
+  });
 
   /** 未登录时的原地一键进入：不跳走、不丢已填内容 */
   async function oneClick() {
@@ -52,8 +59,9 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
   }
 
   const length = Array.from(comment.replace(/\s/g, "")).length;
-  const valid =
-    Number.isInteger(+amount) && +amount >= 100 && +amount % 100 === 0 && length >= 8;
+  // 注资口径（#108）：1 算力币起、任意整数，不超余额；不再按百元大钞面额取整
+  const amountNum = Number(amount);
+  const valid = Number.isInteger(amountNum) && amountNum >= 1 && length >= 8;
   const invest = useMutation({
     mutationFn: () => api.invest(work.workId, +amount, comment),
   });
@@ -128,7 +136,11 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
                     disabled={authBusy}
                     onClick={() => void oneClick()}
                   >
-                    {authBusy ? "进入中…" : demoMode ? "进入演示身份" : "登录主站"}
+                    {authBusy
+                      ? "进入中…"
+                      : demoMode
+                        ? "进入演示身份"
+                        : "登录主站"}
                   </button>
                 </div>
               )}
@@ -162,7 +174,10 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
           {!signedIn && (
             <div className={styles.invite}>
               <p>
-                <b>尚未进入</b>　{demoMode ? "进入演示身份即可使用 300 算力币。" : "登录主站后即可参加活动。"}
+                <b>尚未进入</b>　
+                {demoMode
+                  ? "进入演示身份即可使用 300 算力币。"
+                  : "登录主站后即可参加活动。"}
               </p>
               <button
                 type="button"
@@ -170,22 +185,40 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
                 disabled={authBusy}
                 onClick={() => void oneClick()}
               >
-                {authBusy ? "处理中…" : demoMode || import.meta.env.DEV ? "进入演示身份" : "登录主站"}
+                {authBusy
+                  ? "处理中…"
+                  : demoMode || import.meta.env.DEV
+                    ? "进入演示身份"
+                    : "登录主站"}
               </button>
               {authError && <p role="alert">{authError}</p>}
             </div>
           )}
           <label>
-            注资金额 · 每次 100 算力币起、按 100 递增，不可自投
+            注资金额 · 1 算力币起，不可自投
             <input
               type="number"
-            min="100"
-              step="100"
+              min="1"
+              step="1"
               required
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />
           </label>
+          {signedIn && wallet.data != null && (
+            <p className={styles.balanceLine}>
+              当前余额 <b>{wallet.data.balance}</b> 算力币
+              {Number.isInteger(amountNum) && amountNum > wallet.data.balance
+                ? "　·　输入金额已超过余额"
+                : ""}
+            </p>
+          )}
+          {amount.trim() !== "" && !Number.isInteger(amountNum) && (
+            <p role="alert">注资金额需为整数</p>
+          )}
+          {amount.trim() !== "" &&
+            Number.isInteger(amountNum) &&
+            amountNum < 1 && <p role="alert">注资金额至少 1 算力币</p>}
           <label>
             尽调批注 · {length} 字
             <textarea
@@ -195,7 +228,9 @@ export function Invest({ work, back }: { work: Work; back: () => void }) {
               onChange={(e) => setComment(e.target.value)}
             />
           </label>
-          <p>余额投完时至少持有 2 件不同作品；12 月 28 日起封榜锁仓，不能改投。</p>
+          <p>
+            余额投完时至少持有 2 件不同作品；12 月 28 日起封榜锁仓，不能改投。
+          </p>
           <div className="actions">
             <button type="button" className="btn alt" onClick={back}>
               返回作品

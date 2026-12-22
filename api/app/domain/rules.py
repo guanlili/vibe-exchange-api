@@ -97,12 +97,13 @@ def assert_model_slug(model: str | None) -> None:
 
 
 def assert_note_amount(amount: int, balance: int) -> None:
+    """注资口径（#108）：1 算力币起、任意整数，不超余额即可。
+
+    历史上按「百元大钞」整张投（100 的整数倍），规则页改成「1 币 = 1 票」后
+    面额限制失去口径依据；note_value 只保留开局发放面额的职责，不再约束注资。
+    """
     if not isinstance(amount, int) or amount <= 0:
         raise invalid("注资金额必须是正整数")
-    if amount % event_config.note_value != 0:
-        raise invalid(
-            f"每次注资 {event_config.note_value} 算力币起，金额必须是 {event_config.note_value} 的整数倍"
-        )
     if amount > balance:
         raise invalid("算力币余额不足", "INSUFFICIENT_BALANCE")
 
@@ -174,12 +175,9 @@ def assert_reallocate(ctx: ReallocateContext) -> None:
         )
     if ctx.from_amount <= 0:
         raise invalid("这件作品没有可改投的持仓")
-    if (
-        not isinstance(ctx.amount, int)
-        or ctx.amount <= 0
-        or ctx.amount % event_config.note_value != 0
-    ):
-        raise invalid(f"改投金额必须是 {event_config.note_value} 算力币的整数倍")
+    if not isinstance(ctx.amount, int) or ctx.amount <= 0:
+        # 与注资同口径（#108）：1 算力币起任意整数，不再按钞票面额取整
+        raise invalid("改投金额必须是正整数")
     if ctx.amount > ctx.from_amount:
         raise invalid("改投金额超过该作品持仓")
     if ctx.to_work_id == ctx.from_work_id:

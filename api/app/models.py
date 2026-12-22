@@ -113,7 +113,7 @@ class InvestmentRecord(BaseModel):
     investmentId: str
     accountId: str
     workId: str
-    # 单位元，必须是 100 的整数倍
+    # 单位算力币，正整数；自 #108 起不再要求钞票面额（100）的整数倍
     amount: int
     comment: str
     status: InvestmentStatus = "valid"

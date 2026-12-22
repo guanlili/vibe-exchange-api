@@ -1319,7 +1319,8 @@ function GrantParams() {
       <h2>发钞与挂牌</h2>
       {note && <p className={styles.note}>{note}</p>}
       <p className={styles.hint}>
-        每次注资固定 {params.noteValue} 算力币（= {params.noteValue} 票），不可改（历史票与结算口径已写死）；
+        {params.noteValue} 算力币只是开局发放面额（登录张数 × 面额），不可改（历史账目已写死）；
+        注资为 1 算力币起任意整数，不再按面额取整。
         张数按自然日计算，{params.overridden ? "当前有后台覆盖值" : "当前全用 env 默认值"}。
       </p>
       <div className={styles.row}>
