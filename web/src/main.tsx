@@ -18,7 +18,9 @@ const RulesPage = lazy(() =>
 
 function Pending() {
   return (
-    <div style={{ padding: "18vh 24px", textAlign: "center", color: "#8a8580" }}>
+    <div
+      style={{ padding: "18vh 24px", textAlign: "center", color: "#8a8580" }}
+    >
       正在打开…
     </div>
   );
@@ -34,7 +36,8 @@ const router = createHashRouter([
   { path: "/", element: <EventPage page="home" /> },
   { path: "/hall", element: <EventPage page="hall" /> },
   { path: "/flow", element: <EventPage page="flow" /> },
-  { path: "/rank", element: <EventPage page="rank" /> },
+  // 榜单统一在创投流水的「锁定榜单」tab：旧 /rank 书签直接送过去
+  { path: "/rank", element: <Navigate replace to="/flow?board=main" /> },
   { path: "/me", element: <EventPage page="me" /> },
   {
     path: "/rules",
