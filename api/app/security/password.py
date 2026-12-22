@@ -101,7 +101,7 @@ def new_code(digits: int = CODE_DIGITS) -> str:
 
 def code_digest(uid: str, code: str) -> str:
     """验证码摘要。绑 uid 一起哈希：换了个账号，同一个码也算不对。"""
-    return hashlib.sha256(f"{uid}:{code.strip()}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{uid}:{code.strip()}".encode()).hexdigest()
 
 
 def code_matches(code: str, uid: str, stored: str | None) -> bool:

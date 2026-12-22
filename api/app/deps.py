@@ -13,8 +13,8 @@ import hashlib
 from typing import Annotated, Literal
 
 from fastapi import Depends, Header, Path
-from pydantic import BaseModel
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel
 
 from app.config import EVENT_ID_ALIASES
 from app.errors import ApiError, forbidden, need_login, not_found

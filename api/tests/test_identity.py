@@ -8,8 +8,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from app.domain.clock import now
 from app.security.ratelimit import limiter
 from app.store import store

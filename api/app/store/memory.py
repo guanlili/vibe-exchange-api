@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from app.config import beijing_day, event_config
 from app.domain import invite as invite_domain
@@ -49,7 +49,7 @@ def _categories_from_env() -> list[str]:
 
 categories: list[str] = _categories_from_env()
 
-from app.store.seed import SEED_WORKS
+from app.store.seed import SEED_WORKS  # noqa: E402  延迟到环境变量读完再 import，避免循环依赖
 
 
 def _initial_balance() -> int:
@@ -459,7 +459,7 @@ class Store:
         for intent in self.share_intents.values():
             if intent.accountId == drop_uid:
                 intent.accountId = keep_uid
-        for key, identity in self.identities.items():
+        for identity in self.identities.values():
             if identity.uid == drop_uid:
                 identity.uid = keep_uid
 
@@ -948,7 +948,7 @@ class Store:
         device_id: str | None = None,
         idempotency_key: str | None = None,
         memo: str | None = None,
-    ) -> tuple[int, "InvestmentRecord"] | None:
+    ) -> tuple[int, InvestmentRecord] | None:
         """一步注资（内存版）：单线程字典没有事务，按同样顺序串起来即可等价。"""
         balance = self.try_spend(account_id, amount)
         if balance is None:

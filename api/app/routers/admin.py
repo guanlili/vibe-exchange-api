@@ -11,10 +11,11 @@ import hmac
 import io
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query, Response
 
+from app import mailer
 from app.config import event_config, phase_at, runtime_flags
 from app.deps import (
     API_PREFIX,
@@ -25,48 +26,35 @@ from app.deps import (
     OwnerDep,
     require_event,
 )
-from app.domain.clock import iso, now
-from app.domain import linkcheck
-from app.domain import rulecopy
+from app.domain import linkcheck, rulecopy
 from app.domain import window as window_domain
+from app.domain.clock import iso, now
 from app.domain.settlement import split_amounts
 from app.domain.snapshot import take_snapshot as take_snapshot_now
 from app.errors import conflict, forbidden, invalid, not_found
 from app.models import AuditRecord, AwardGrantRecord
 from app.schemas import (
-    TokendancePage,
-    TokendanceRow,
+    AccountStatusRequest,
+    AccountStatusResult,
     AdminAccountCreate,
     AdminAccountList,
     AdminAccountOut,
     AdminAccountPatch,
+    AdminLoginRequest,
     AdminMe,
     AdminPasswordChange,
     AdminPasswordLogin,
-    AccountStatusRequest,
-    AwardGrantPatch,
-    AwardGrantRequest,
-    AwardsConfigOut,
-    AwardsConfigPatch,
-    LimitsConfigOut,
-    LimitsConfigPatch,
-    RulesCopy,
-    RulesCopyPatch,
-    AccountStatusResult,
-    AdminLoginRequest,
-    AdminSession,
-    LinkCheckResult,
-    MailStatus,
-    MailTestRequest,
-    MailTestResult,
     AdminReviewQueue,
+    AdminSession,
     AdminWorkPage,
     AuditPage,
     AuditRow,
     AutofuseOut,
-    IdentityOut,
-    IdentityPatch,
     AutofusePatch,
+    AwardGrantPatch,
+    AwardGrantRequest,
+    AwardsConfigOut,
+    AwardsConfigPatch,
     BroadcastCopy,
     Envelope,
     EventConfigOut,
@@ -76,6 +64,14 @@ from app.schemas import (
     EventWindowOut,
     EventWindowPatch,
     ExcludeInvestmentRequest,
+    IdentityOut,
+    IdentityPatch,
+    LimitsConfigOut,
+    LimitsConfigPatch,
+    LinkCheckResult,
+    MailStatus,
+    MailTestRequest,
+    MailTestResult,
     ModerationRequest,
     ModerationResult,
     RankSnapshotMeta,
@@ -83,7 +79,11 @@ from app.schemas import (
     RankSnapshotTaken,
     RiskPage,
     RiskRow,
+    RulesCopy,
+    RulesCopyPatch,
     Settlement,
+    TokendancePage,
+    TokendanceRow,
     UserEventPage,
     UserEventRow,
     UserPage,
@@ -93,7 +93,6 @@ from app.schemas import (
     WorkStatusRequest,
     WorkStatusResult,
 )
-from app import mailer
 from app.security import password as pwd
 from app.security import tokens
 from app.security.context import CtxDep
@@ -205,7 +204,7 @@ def admin_session(payload: AdminLoginRequest, ctx: CtxDep) -> Envelope[AdminSess
     return Envelope(
         data=AdminSession(
             token=token,
-            expiresAt=iso(datetime.fromtimestamp(expires_at, tz=timezone.utc)),
+            expiresAt=iso(datetime.fromtimestamp(expires_at, tz=UTC)),
             accountId="admin",
             actor=actor,
             role="owner",
@@ -252,7 +251,7 @@ def admin_login(payload: AdminPasswordLogin, ctx: CtxDep) -> Envelope[AdminSessi
     return Envelope(
         data=AdminSession(
             token=token,
-            expiresAt=iso(datetime.fromtimestamp(expires_at, tz=timezone.utc)),
+            expiresAt=iso(datetime.fromtimestamp(expires_at, tz=UTC)),
             accountId="admin",
             actor=row.name,
             role=row.role,

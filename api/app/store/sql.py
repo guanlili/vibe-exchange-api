@@ -14,15 +14,15 @@
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Any
 
 from sqlalchemy import case, delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app.config import beijing_day, event_config
-from app.domain import invite as invite_domain
-from app.db import engine as db_engine, session as db_session
+from app.db import engine as db_engine
+from app.db import session as db_session
 from app.db.session import read_only as db_read_only
 from app.db.tables import (
     AdminUserRow,
@@ -49,6 +49,7 @@ from app.db.tables import (
     UserRow,
     WorkRow,
 )
+from app.domain import invite as invite_domain
 from app.domain.clock import iso, now
 from app.errors import conflict, invalid
 from app.models import (
@@ -57,8 +58,8 @@ from app.models import (
     AuditRecord,
     AwardGrantRecord,
     FeedRecord,
-    LedgerRecord,
     InvestmentRecord,
+    LedgerRecord,
     RedemptionCodeRecord,
     ReviewRecord,
     ShareClaimRecord,
@@ -2317,9 +2318,9 @@ class SqlStore:
                 row.payload = payload
 
     def purge_idempotency(self, keep_hours: int = 48) -> int:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        cutoff = datetime.now(tz=timezone.utc) - timedelta(hours=keep_hours)
+        cutoff = datetime.now(tz=UTC) - timedelta(hours=keep_hours)
         stamp = cutoff.isoformat().replace("+00:00", "Z")
         with db_session() as s:
             result = s.execute(delete(IdempotencyRow).where(IdempotencyRow.created_at < stamp))

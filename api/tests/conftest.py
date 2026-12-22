@@ -25,8 +25,8 @@ os.environ.setdefault("VIBE_ADMIN_SECRET", "test-admin-secret")
 
 from app.config import runtime_flags  # noqa: E402
 from app.domain import autofuse as autofuse_domain
-from app.domain import identity as identity_domain  # noqa: E402
 from app.domain import awards as awards_domain  # noqa: E402
+from app.domain import identity as identity_domain  # noqa: E402
 from app.domain import limits as limits_domain  # noqa: E402
 from app.domain import params as params_domain  # noqa: E402
 from app.domain import rulecopy  # noqa: E402

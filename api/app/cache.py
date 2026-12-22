@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 DEFAULT_TTL = float(os.getenv("VIBE_CACHE_SECONDS", "60"))
 

@@ -46,13 +46,19 @@ git ls-remote main → 取 sha
 
 | job | 内容 |
 | --- | --- |
-| `api / pytest` | `pip install -r api/requirements.txt` → `python -m pytest -q`（Python 3.13） |
-| `web / tsc + unit` | `npm ci` → `npm run check`（`tsc --noEmit`）→ `npm test`（`scripts/*.test.mjs`，Node 22 类型剥离直跑 `.ts`） |
+| `api / pytest` | `pip install -r deploy/requirements.lock`（与生产同一份锁文件）→ `ruff check app tests` → `python -m pytest -q`（Python 3.13） |
+| `web / tsc + unit` | `npm ci` → `npm run check`（`tsc --noEmit`）→ `npm test` → `npm run build`（`tsc` 过不代表构建过：CSS 语法、资源路径只在 build 暴露） |
 
 - 触发：`pull_request` 与 `push` 到 `main`。**CI 不部署**，部署仍由香港机的 timer 轮询 `main` 完成。
 - `main` 已开分支保护，`api / pytest` 与 `web / tsc + unit` 必须绿才能合并。
 - 本地等价跑法：`cd api && .venv/bin/python -m pytest -q`、`cd web && npm run check && npm test`。
-- 未进门禁的项：`ruff check` 目前基线 41 条存量告警（`cd api && uvx ruff check app tests`），清理后再纳入。
+- `deploy/requirements.lock` 是既有锁文件的副本，换了生产依赖要同步更新。
+
+### 分享卡片（og meta）
+
+`web/index.html` 里写死了 `og:title` / `og:description` / `og:image` / `twitter:card`，封面图是 `web/public/og-cover.jpg`（1200×630，构建后为 `https://linkgen.cc/vibe/og-cover.jpg`）。
+
+微信 / 飞书抓过卡片后会缓存一段时间，**换图请换文件名**（`og-cover-v2.jpg` 并同步改 meta），不要原地覆盖。改完用 `curl -s https://linkgen.cc/vibe/ | grep og:` 确认线上 HTML 已带新标签。
 
 ## 生产路径
 
@@ -79,6 +85,8 @@ git ls-remote main → 取 sha
 也就是说：**只要有人改了被补丁覆盖的文件（`auth.py`、`sql.py`、`Work.tsx`、`AuthPanel.tsx`、`Hero.tsx`、`client.ts`、`SubmitPanel.tsx` 等），发布就会静默停住。** 2026-12-21 19:43 至 12-22 15:23 就是这样停了近 20 小时。
 
 ### 重打补丁的流程
+
+> 上游只是**动了 import 顺序 / 格式化**（例如跑了 ruff）时，不必走下面整套：在干净主干上用 `git apply -3 runtime.patch`（三方合并，能容忍上下文位移）→ 确认无冲突 → `git diff HEAD > runtime.new.patch` → 对干净树 `git apply --check`。2026-12-22 跑 ruff 就是这么过的，新旧补丁的 `+/-` 行完全一致，只有上下文行号变了。
 
 ```bash
 # 1) 在旧补丁的基线提交上重建 SSO 版分支
@@ -184,6 +192,35 @@ ssh vibe-prod 'HEARTBEAT_MAX_GAP=0 HEARTBEAT_UNITS=linkgen-vibe-publish.service 
   /usr/local/lib/linkgen-vibe/heartbeat.sh'                                # 故意触发一条
 ```
 
+### 可用性探活
+
+「流水线在跑」不等于「站点活着」：`publish.sh` 判断无变化就直接退出，不做健康检查，站点真挂了也不会触发任何告警。所以另有一条探活：
+
+| 组成 | 位置 |
+| --- | --- |
+| 脚本 | `/usr/local/lib/linkgen-vibe/probe.sh`（`api/health`、`活动站`、`主站` 三处，失败重试 2 次、间隔 5 秒） |
+| 单元 | `linkgen-vibe-probe.{service,timer}`，每 3 分钟一次 |
+| 推送 | `alert.sh --down site-availability "<失败明细>"`，与其它告警共用 30 分钟节流戳与 `alerted-site-availability` 标记；恢复后自动补「已恢复」 |
+
+```bash
+ssh vibe-prod 'PROBE_DRY=1 PROBE_TRIES=1 PROBE_VIBE_URL=https://linkgen.cc/nope \
+  /usr/local/lib/linkgen-vibe/probe.sh'    # 造一次失败但只打印，不发群
+```
+
+## 主机加固
+
+2026-12-22 补的一层系统面防护，配置都在机器上，不在仓库里：
+
+| 项 | 现状 |
+| --- | --- |
+| 防火墙 | `ufw` active，默认拒入；只放 22 / 80 / 443。API 4317、PG 5432、Redis 6379 只监听 `127.0.0.1` |
+| 暴力破解 | `fail2ban` 1.1.0，`/etc/fail2ban/jail.local`：`sshd` 10 分钟内 5 次失败封 1 小时，`backend=systemd` |
+| SSH | `/etc/ssh/sshd_config.d/85-linkgen-vibe.conf` 里 `PermitRootLogin prohibit-password`（root 只能密钥登录），`PasswordAuthentication no` |
+| 日志 | `/etc/systemd/journald.conf` `SystemMaxUse=200M`（此前 70M 且无上限） |
+| Redis | `maxmemory 256mb` + `maxmemory-policy volatile-lru`（`CONFIG REWRITE` 已落盘；只淘汰带 TTL 的会话/限流 key，不碰持久数据） |
+
+改动 SSH / ufw 后从另一台机器新开一次连接确认能进，再关旧会话。
+
 ## 回滚
 
 | 场景 | 做法 |
@@ -196,8 +233,6 @@ ssh vibe-prod 'HEARTBEAT_MAX_GAP=0 HEARTBEAT_UNITS=linkgen-vibe-publish.service 
 
 - **备份只有本机一份**：整机故障时数据与备份同归于尽，需要异地副本。
 - **单机单点**：没有 CDN 与热备，nginx / PG / API / Redis 全在这一台。
-- **Redis 未设 `maxmemory`**：目前只有过期 key，上线有真实流量后要补上限。
-- 系统层仍允许 root 直登、没有 fail2ban。
 
 ## 历史环境（火山 BELP `115.190.122.24`，2026-12-22 退役）
 

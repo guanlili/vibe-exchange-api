@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import os
 
+from app.store.memory import Store as MemoryStore
 from app.store.memory import (
-    Store as MemoryStore,
     admin_work,
     categories,
     public_status,

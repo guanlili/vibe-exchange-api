@@ -54,7 +54,7 @@ def _parse(stamp: str):
     return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
 
 
-def assess_registration(*, device_id: str | None, ip_hash: str, store: "Store") -> list[str]:
+def assess_registration(*, device_id: str | None, ip_hash: str, store: Store) -> list[str]:
     flags: list[str] = []
     if device_id and len(store.accounts_on_device(device_id)) >= DEVICE_ACCOUNT_LIMIT:
         flags.append("ACCOUNT_FARM")
@@ -73,7 +73,7 @@ def assess_invest(
     ip_hash: str,
     device_id: str | None,
     comment: str,
-    store: "Store",
+    store: Store,
 ) -> list[str]:
     flags: list[str] = []
 

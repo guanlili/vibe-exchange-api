@@ -31,7 +31,6 @@ from app.domain.clock import iso, now
 from app.errors import ApiError, conflict, forbidden, invalid, not_found
 from app.models import (
     AuditRecord,
-    RedemptionCodeRecord,
     TokendanceKeyRecord,
     TokendanceUsageRecord,
 )

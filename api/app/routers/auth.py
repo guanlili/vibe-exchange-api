@@ -16,13 +16,14 @@ from __future__ import annotations
 import hashlib
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
-
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends
 from fastapi.security import HTTPAuthorizationCredentials
 
+from app import mailer
+from app.config import phase_at
 from app.deps import (
     API_PREFIX,
     DEMO_ACCOUNT_ID,
@@ -31,25 +32,23 @@ from app.deps import (
     bearer_scheme,
     require_event,
 )
-from app import mailer
 from app.domain import identity as identity_domain
 from app.domain import invite as invite_domain
 from app.domain import limits as limits_domain
 from app.domain import nicknames
-from app.config import phase_at
 from app.domain.clock import iso, now
 from app.errors import forbidden, invalid, need_login, rate_limited
 from app.models import AccountRecord, AuditRecord
 from app.schemas import (
     BindRequest,
-    ForgotPasswordRequest,
-    PasswordResetSent,
-    ResetPasswordRequest,
     CredentialsRequest,
     CredentialsView,
     Envelope,
+    ForgotPasswordRequest,
     LoginRequest,
+    PasswordResetSent,
     RegisterRequest,
+    ResetPasswordRequest,
     Session,
     SsoLoginRequest,
     UserProfile,
@@ -58,8 +57,8 @@ from app.security import password as pwd
 from app.security import sso, tokens
 from app.security.context import CtxDep
 from app.security.ratelimit import limiter
-from app.security.signup import check_signup
 from app.security.risk import FLAG_LABELS, assess_registration
+from app.security.signup import check_signup
 from app.store import store
 
 router = APIRouter(
@@ -81,13 +80,12 @@ def identity_mode() -> str:
     实际取值在 `app.domain.identity`：后台可改，改完不用重启；
     没有后台覆盖时才回落到 `VIBE_IDENTITY_MODE`。
     """
-    from app.domain import identity as identity_domain
 
     return identity_domain.current()
 
 
 def _utc(stamp: float) -> str:
-    return datetime.fromtimestamp(stamp, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.fromtimestamp(stamp, tz=UTC).isoformat().replace("+00:00", "Z")
 
 
 def _pwd_claim(account_id: str) -> dict[str, str]:
@@ -191,7 +189,7 @@ def _audit(ctx: CtxDep, *, action: str, actor: str, target: str | None, detail: 
             deviceId=ctx.deviceId,
             userAgent=ctx.userAgent,
             requestId=ctx.requestId,
-            createdAt=datetime.now(tz=timezone.utc).isoformat().replace("+00:00", "Z"),
+            createdAt=datetime.now(tz=UTC).isoformat().replace("+00:00", "Z"),
         )
     )
 

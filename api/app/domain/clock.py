@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.config import CN
 
@@ -32,7 +32,7 @@ def now() -> datetime:
 
 def iso(value: datetime) -> str:
     """统一输出 UTC 的 ISO8601（带 Z），前端 new Date() 可直接解析。"""
-    utc = value.astimezone(timezone.utc)
+    utc = value.astimezone(UTC)
     return utc.strftime("%Y-%m-%dT%H:%M:%S.") + f"{utc.microsecond // 1000:03d}Z"
 
 
