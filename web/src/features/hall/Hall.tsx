@@ -81,7 +81,11 @@ export function Hall({ home }: { home: boolean }) {
             {list.data ? total : "—"} 件作品
           </small>
           <h2 id="listing">挂牌大厅</h2>
-          <p>票数与金额暂不公开；余额投完时，至少要支持 2 件不同作品。</p>
+          <p>
+            票数与金额暂不公开；余额投完时，至少要支持 2
+            件不同作品。作品顺序随机展示——
+            每次刷新、切换分类都会重新洗牌，不代表排名。
+          </p>
         </div>
         <Draw
           key={JSON.stringify(filters)}
