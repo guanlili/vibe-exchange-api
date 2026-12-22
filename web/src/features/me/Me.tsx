@@ -5,6 +5,7 @@ import { api, authSession, type MyWork } from "../../api/client";
 import { readCredentials, saveCredentials, type Credentials } from "../../api/account";
 import { AccountForm } from "../../components/AccountForm";
 import { Amount } from "../../components/Amount";
+import { Dialog } from "../../components/Dialog";
 import { Status } from "../../components/Status";
 import { Icon } from "../../components/Icon";
 import { useAuth, signIn } from "../../components/auth";
@@ -104,6 +105,34 @@ export function MePage() {
     setTdState(saved);
     setTdNote("授权页已经打开过。把观猹给的一次性授权码整段粘贴到下面，点绑定即可（我们自动换成 Key，不用你复制 Key）。");
   }, []);
+
+  // 改投：从持仓取出去向（另一件作品 / 退回余额）。后端规则：1 币起任意整数、
+  // 不可超持仓、最多 3 次、12-28 锁仓、只有 1 件持仓时不能退回余额（分散原则）
+  const [realloc, setRealloc] = useState<{
+    workId: string;
+    title: string;
+    amount: number;
+  } | null>(null);
+  const [reAmount, setReAmount] = useState("");
+  const [reToWorkId, setReToWorkId] = useState("");
+  const [reToBalance, setReToBalance] = useState(false);
+  const [reNote, setReNote] = useState("");
+  const reallocate = useMutation({
+    mutationFn: api.reallocate,
+    onSuccess: (walletAfter) => {
+      setRealloc(null);
+      setReAmount("");
+      setReToWorkId("");
+      setReToBalance(false);
+      setReNote(
+        `改投成功，剩余改投 ${walletAfter.reallocationLimit - walletAfter.reallocationsUsed} 次`,
+      );
+      for (const key of [["wallet"], ["works"], ["market"], ["investorReport"]])
+        void cache.invalidateQueries({ queryKey: key });
+    },
+    onError: (e: Error) => setReNote(e instanceof Error ? e.message : "改投未成功"),
+  });
+
   const bind = useMutation({
     mutationFn: (body?: { code: string; state?: string }) =>
       api.tokendanceBind(body ?? { code: tdCode.trim(), state: tdState || undefined }),
@@ -248,6 +277,30 @@ export function MePage() {
   const titles = new Map(
     (works.data?.items ?? []).map((work) => [work.workId, work]),
   );
+  // 改投表单的派生值：金额 1 起任意整数不超持仓；去向=作品需选已上架且非本人非当前
+  const reAmountNum = Number(reAmount);
+  const reTargets = realloc
+    ? (works.data?.items ?? []).filter(
+        (w) =>
+          w.status === "listed" &&
+          w.workId !== realloc.workId &&
+          w.authorId !== userId,
+      )
+    : [];
+  const reValid =
+    Number.isInteger(reAmountNum) &&
+    reAmountNum >= 1 &&
+    !!realloc &&
+    reAmountNum <= realloc.amount &&
+    (reToBalance ? holdings.length >= 2 : !!reToWorkId);
+  function doReallocate() {
+    if (!realloc || !reValid) return;
+    reallocate.mutate({
+      fromWorkId: realloc.workId,
+      toWorkId: reToBalance ? null : reToWorkId,
+      amount: reAmountNum,
+    });
+  }
 
   return (
     <div className={styles.me}>
@@ -509,8 +562,18 @@ export function MePage() {
           <section className={`panel ${styles.holdings}`} aria-label="我的持仓">
             <div className={styles.heading}>
               <h2>我投过的作品</h2>
-              <small>票数不公开，收盘后统一揭晓</small>
+              <small>
+                票数不公开，收盘后统一揭晓
+                {wallet.data
+                  ? `　·　剩余改投 ${wallet.data.reallocationLimit - wallet.data.reallocationsUsed} 次`
+                  : ""}
+              </small>
             </div>
+            {reNote && (
+              <p className={styles.hint} role="status">
+                {reNote}
+              </p>
+            )}
             {!holdings.length ? (
               <p className={styles.hint}>
                 还没投过作品，
@@ -526,13 +589,106 @@ export function MePage() {
                         <em>{work?.number ?? "—"}</em>
                         <b>{work?.title ?? row.workId}</b>
                       </button>
-                      <span>{row.amount} 票</span>
+                      <span className={styles.holdingActions}>
+                        <span>{row.amount} 算力币</span>
+                        <button
+                          className={styles.reallocateBtn}
+                          onClick={() => {
+                            setReNote("");
+                            setReAmount("");
+                            setReToWorkId("");
+                            setReToBalance(false);
+                            setRealloc({
+                              workId: row.workId,
+                              title: work?.title ?? row.workId,
+                              amount: row.amount,
+                            });
+                          }}
+                        >
+                          改投
+                        </button>
+                      </span>
                     </li>
                   );
                 })}
               </ul>
             )}
           </section>
+          {realloc && (
+            <Dialog sheet title={`改投 · ${realloc.title}`}>
+              <p>
+                该作品持仓 <b>{realloc.amount}</b> 算力币
+                {wallet.data
+                  ? `　·　剩余改投 ${wallet.data.reallocationLimit - wallet.data.reallocationsUsed} 次`
+                  : ""}
+              </p>
+              <label className={styles.reField}>
+                改投金额 · 1 算力币起，不可超持仓
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  value={reAmount}
+                  onChange={(e) => setReAmount(e.target.value)}
+                />
+              </label>
+              <label className={styles.reField}>
+                去向
+                <select
+                  value={reToBalance ? "balance" : "work"}
+                  onChange={(e) => {
+                    setReToBalance(e.target.value === "balance");
+                    setReToWorkId("");
+                  }}
+                >
+                  <option value="work">改投给另一件作品</option>
+                  <option value="balance">退回余额（需至少持有 2 件作品）</option>
+                </select>
+              </label>
+              {!reToBalance && (
+                <label className={styles.reField}>
+                  目标作品
+                  <select
+                    required
+                    value={reToWorkId}
+                    onChange={(e) => setReToWorkId(e.target.value)}
+                  >
+                    <option value="">选择要改投的作品…</option>
+                    {reTargets.map((w) => (
+                      <option key={w.workId} value={w.workId}>
+                        {w.number} {w.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {reToBalance && holdings.length < 2 && (
+                <p role="alert">
+                  只持有 1 件作品时，改投不能退回余额（分散原则：至少持 2 件）
+                </p>
+              )}
+              {reallocate.isError && (
+                <p role="alert">改投未成功：{reallocate.error.message}</p>
+              )}
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn alt"
+                  onClick={() => setRealloc(null)}
+                >
+                  取消
+                </button>
+                <button
+                  className="btn"
+                  disabled={!reValid || reallocate.isPending}
+                  onClick={doReallocate}
+                >
+                  {reallocate.isPending ? "改投中…" : "确认改投"}
+                </button>
+              </div>
+            </Dialog>
+          )}
           <section className={`panel ${styles.works}`} aria-label="我的作品">
             <div className={styles.heading}>
               <h2>我的作品</h2>
