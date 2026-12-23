@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, authSession, type Work } from "../../api/client";
 import { Dialog } from "../../components/Dialog";
@@ -190,18 +190,10 @@ export function SubmitPanel() {
     draft = { fields, cover, video, demoLink };
   }, [fields, cover, video, demoLink]);
 
-  // 文件选择器的「取消」：2023-05 起各内核都在 file input 上派发 cancel 事件
-  // （MDN Baseline，微信 X5 内核覆盖）——之前没有可靠信号，这就是「改了好几轮
-  // 都关不掉」的原因。React 的 InputHTMLAttributes 尚未收录该 prop，走 ref 原生监听。
-  // 按甲方口径：取消＝放弃本次挂牌，整个面板关闭；内容在草稿里，重开原样恢复
-  const pickerClosed = useCallback(() => open(""), [open]);
-  useEffect(() => {
-    const inputs = [coverInput.current, videoInput.current];
-    for (const el of inputs) el?.addEventListener("cancel", pickerClosed);
-    return () => {
-      for (const el of inputs) el?.removeEventListener("cancel", pickerClosed);
-    };
-  }, [pickerClosed]);
+  // 文件选择器的「取消」（#120 修正 #79 的反实现）：甲方确认的真实 bug 是
+  // 「取消后面板消失」而不是「面板不关」——正确行为是取消后面板与已填内容原样保留。
+  // <dialog> 层已有 Esc 防护（escToClose=false），这里不需要任何关闭动作，
+  // cancel 事件无需监听；草稿机制继续兜底其他关闭路径。
 
   const pitchLength = Array.from(fields.pitch.trim()).length;
   const coverReady = !!cover?.url;
